@@ -1,0 +1,79 @@
+# PETGPS — stack completa: PostgreSQL + API/worker (Go) + Nginx (frontend + proxy + TLS).
+#   cp .env.example .env   (preencha)
+#   docker compose up -d --build
+#   docker compose exec api petgps create-admin voce@empresa.com.br "Seu Nome"   (com PETGPS_ADMIN_PASSWORD no ambiente)
+name: petgps
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: petgps
+      POSTGRES_USER: petgps
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U petgps -d petgps"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://petgps:${POSTGRES_PASSWORD}@db:5432/petgps?sslmode=disable
+      TRUST_PROXY: "true"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/nginx/Dockerfile
+      args:
+        VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+        VITE_MAP_ATTRIBUTION: ${VITE_MAP_ATTRIBUTION:-}
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-localhost}
+      MEDIA_ORIGIN: ${S3_PUBLIC_BASE_URL:-}
+      NGINX_ENVSUBST_FILTER: "SERVER_NAME|MEDIA_ORIGIN"
+    volumes:
+      - ./deploy/nginx/${NGINX_SITE:-local}.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # vira /etc/nginx/conf.d/snippets/security-headers.conf (envsubst do entrypoint oficial)
+      - ./deploy/nginx/security-headers.conf:/etc/nginx/templates/snippets/security-headers.conf.template:ro
+      - letsencrypt:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  # Emissão/renovação de certificado (produção): docker compose --profile tls run --rm certbot
+  certbot:
+    image: certbot/certbot:latest
+    profiles: ["tls"]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    command: certonly --webroot -w /var/www/certbot -d ${SERVER_NAME} --email ${CERTBOT_EMAIL} --agree-tos --no-eff-email
+
+volumes:
+  pgdata:
+  uploads:
+  letsencrypt:
+  certbot-www:

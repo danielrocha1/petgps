@@ -1,0 +1,9 @@
+# Site local (HTTP). Geolocalização do navegador só funciona em HTTPS ou em localhost.
+limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=public:10m rate=2r/s;
+
+server {
+    listen 80;
+    server_name _;
+    include /etc/nginx/snippets/app.conf;
+}

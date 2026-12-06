@@ -1,0 +1,244 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter/wght.css";
+
+/* =====================================================================
+   PETGPS Design System — tokens · paleta "Reencontro"
+   Navy #14233C (confiança) · Coral #C4462A (ação, emoção, reencontro)
+   Pêssego #FFB48A (destaque suave) · Areia #FAF6F0 (fundo acolhedor)
+   Verde fica reservado ao estado "sucesso"; vermelho, a "perigo/perdido".
+   Toda cor usada nos componentes vem daqui (nada de hexadecimal espalhado).
+   ===================================================================== */
+
+:root {
+  color-scheme: light;
+  /* Marca (fixas) */
+  --navy: #14233c;
+  --navy-800: #1d3152;
+  --coral: #c4462a;        /* texto branco sobre coral: 4,9:1 · coral sobre areia: 4,6:1 (AA) */
+  --coral-700: #a8361a;
+  --peach: #ffb48a;
+  --peach-200: #ffd7c2;
+  --peach-50: #fdebe4;
+  --cream: #faf6f0;
+
+  /* Neutros (escala quente, harmoniza com a areia) */
+  --n-0: #ffffff;
+  --n-50: #fcfaf6;
+  --n-100: #faf6f0;
+  --n-150: #f2ede4;
+  --n-200: #e7e1d6;
+  --n-300: #d3cbbe;
+  --n-400: #a29a8d;
+  --n-500: #776f64;
+  --n-600: #5a544c;
+  --n-700: #403b35;
+  --n-800: #2a2723;
+  --n-900: #181614;
+
+  /* Semânticos — tema claro */
+  --bg: var(--cream);
+  --surface: var(--n-0);
+  --surface-2: var(--n-50);
+  --surface-sunken: var(--n-150);
+  --elevated: var(--n-0);
+  --border: var(--n-200);
+  --border-strong: var(--n-300);
+  --fg: #172033;
+  --fg-2: #485266;
+  --fg-3: #5c6475;
+  --primary: var(--navy);
+  --primary-hover: var(--navy-800);
+  --primary-fg: #ffffff;
+  --secondary: var(--coral);
+  --secondary-hover: var(--coral-700);
+  --secondary-fg: #ffffff;
+  --accent: var(--peach);
+  --accent-soft: var(--peach-50);
+  --accent-fg: #9a3412;
+  --success: #1e7a4c;
+  --success-soft: #e4f5eb;
+  --warning: #8a5a00;
+  --warning-soft: #fdf1d6;
+  --danger: #b3261e;
+  --danger-soft: #fce8e7;
+  --info: #1d5a85;
+  --info-soft: #e5f0f8;
+  --focus: var(--coral);
+  --overlay: rgb(20 35 60 / 0.5);
+  --sidebar: var(--navy);
+  --sidebar-fg: #c7cfdc;
+  --sidebar-fg-active: #ffffff;
+  --sidebar-hover: rgb(255 255 255 / 0.06);
+  --sidebar-active: rgb(255 180 138 / 0.14);
+  --chart-1: var(--coral);
+  --chart-2: var(--navy);
+  --chart-3: #ee8a52;
+  --chart-4: #5b7290;
+  --chart-5: #2f8f7a;
+  --chart-grid: var(--n-200);
+
+  --shadow-xs: 0 1px 2px rgb(20 35 60 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(20 35 60 / 0.06), 0 1px 3px rgb(20 35 60 / 0.06);
+  --shadow-md: 0 4px 12px -2px rgb(20 35 60 / 0.09), 0 2px 4px -2px rgb(20 35 60 / 0.06);
+  --shadow-lg: 0 18px 40px -12px rgb(20 35 60 / 0.24);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1424;
+  --surface: #111d33;
+  --surface-2: #15233c;
+  --surface-sunken: #0d1729;
+  --elevated: #1a2a45;
+  --border: #243453;
+  --border-strong: #31446a;
+  --fg: #f1f3f7;
+  --fg-2: #b9c1d0;
+  --fg-3: #8d97ab;
+  --primary: var(--peach);
+  --primary-hover: #ffc6a6;
+  --primary-fg: var(--navy);
+  --secondary: var(--coral);
+  --secondary-hover: #a8361a;
+  --secondary-fg: #ffffff;
+  --accent: var(--peach);
+  --accent-soft: rgb(255 180 138 / 0.12);
+  --accent-fg: var(--peach);
+  --success: #7fd6a5;
+  --success-soft: rgb(127 214 165 / 0.12);
+  --warning: #f2c27a;
+  --warning-soft: rgb(242 194 122 / 0.12);
+  --danger: #ff8a80;
+  --danger-soft: rgb(255 138 128 / 0.12);
+  --info: #8cc4ec;
+  --info-soft: rgb(140 196 236 / 0.12);
+  --focus: var(--peach);
+  --overlay: rgb(3 8 16 / 0.66);
+  --sidebar: #08101e;
+  --chart-1: #ff9a6c;
+  --chart-2: #8fa3c4;
+  --chart-3: #ffc9a8;
+  --chart-4: #7fa7d9;
+  --chart-5: #5fc2a8;
+  --chart-grid: #243453;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 6px 16px -4px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 20px 44px -12px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-sunken: var(--surface-sunken);
+  --color-elevated: var(--elevated);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--primary-fg);
+  --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-on-secondary: var(--secondary-fg);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent-soft: var(--accent-fg);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-focus: var(--focus);
+  --color-overlay: var(--overlay);
+  --color-navy: var(--navy);
+  --color-coral: var(--coral);
+  --color-peach: var(--peach);
+  --color-peach-200: var(--peach-200);
+  --color-cream: var(--cream);
+  --color-n-0: var(--n-0);
+  --color-n-50: var(--n-50);
+  --color-n-100: var(--n-100);
+  --color-n-150: var(--n-150);
+  --color-n-200: var(--n-200);
+  --color-n-300: var(--n-300);
+  --color-n-400: var(--n-400);
+  --color-n-500: var(--n-500);
+  --color-n-600: var(--n-600);
+  --color-n-700: var(--n-700);
+  --color-n-800: var(--n-800);
+  --color-n-900: var(--n-900);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-fg-active: var(--sidebar-fg-active);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active: var(--sidebar-active);
+
+  /* Raios */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
+
+  /* Elevação */
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+
+  /* Movimento */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-fade-in: fade-in 160ms var(--ease-out-quint) both;
+  --animate-rise: rise 220ms var(--ease-out-quint) both;
+  --animate-slide-in-right: slide-in-right 260ms var(--ease-out-quint) both;
+  --animate-slide-in-left: slide-in-left 260ms var(--ease-out-quint) both;
+  --animate-pop: pop 260ms var(--ease-out-quint) both;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+@keyframes slide-in-right { from { transform: translateX(100%) } to { transform: none } }
+@keyframes slide-in-left { from { transform: translateX(-100%) } to { transform: none } }
+@keyframes pop { 0% { transform: scale(0.6); opacity: 0 } 60% { transform: scale(1.06); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes shimmer { 0% { opacity: 0.55 } 50% { opacity: 1 } 100% { opacity: 0.55 } }
+
+/* Tipografia — escala única do produto */
+@utility type-display { font-size: clamp(2.25rem, 1.6rem + 2.6vw, 3.5rem); line-height: 1.05; letter-spacing: -0.035em; font-weight: 700; }
+@utility type-h1 { font-size: clamp(1.625rem, 1.4rem + 0.9vw, 2rem); line-height: 1.15; letter-spacing: -0.025em; font-weight: 700; }
+@utility type-h2 { font-size: 1.375rem; line-height: 1.25; letter-spacing: -0.02em; font-weight: 650; }
+@utility type-h3 { font-size: 1.0625rem; line-height: 1.35; letter-spacing: -0.012em; font-weight: 620; }
+@utility type-h4 { font-size: 0.9375rem; line-height: 1.4; letter-spacing: -0.006em; font-weight: 600; }
+@utility type-body-lg { font-size: 1.0625rem; line-height: 1.6; }
+@utility type-body { font-size: 0.9375rem; line-height: 1.55; }
+@utility type-body-sm { font-size: 0.8125rem; line-height: 1.5; }
+@utility type-caption { font-size: 0.75rem; line-height: 1.4; }
+@utility type-label { font-size: 0.6875rem; line-height: 1.2; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; }
+@utility type-metric { font-size: 1.75rem; line-height: 1.1; letter-spacing: -0.03em; font-weight: 680; font-variant-numeric: tabular-nums; }
+@utility tabular { font-variant-numeric: tabular-nums; }
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; }
+  html, body, #root { min-height: 100%; }
+  body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 0.9375rem; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: var(--peach-200); color: var(--navy); }
+  button, [role="button"] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+.leaflet-container { font-family: inherit; background: var(--surface-sunken); }

@@ -1,0 +1,14 @@
+{
+  "name": "PETGPS",
+  "short_name": "PETGPS",
+  "description": "Identificação inteligente para animais com NFC e QR Code.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf6f0",
+  "theme_color": "#14233c",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
