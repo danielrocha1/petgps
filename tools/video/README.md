@@ -4,7 +4,7 @@ Roteiros que gravaram os vídeos do PETGPS: o sistema rodando de verdade, com na
 
 - `record.mjs` + `narracao.json`: tutorial completo (admin, venda direta, clínica parceira).
 - `venda/record.mjs` + `venda/narracao.json`: venda direta pelo painel admin.
-- `flyer.mjs`: gera o PDF A6 dos flyers de `../../marketing/` (`node flyer.mjs <html> <pdf> <png>`).
+- `flyer.mjs`: gera o PDF A6 dos flyers de `../../marketing/` (`node flyer.mjs <html> <pdf> <png>`). Para gráfica, acrescente `--sangria=3`: o PDF sai com 111 × 154 mm (3 mm de sangria em cada lado), TrimBox/BleedBox marcando o corte e sem marcas de corte.
 
 ## Como regravar
 

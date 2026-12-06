@@ -10,12 +10,16 @@
   html, body { background: #888; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   /* A arte é 2:3 e o A6 é 1:1,41: ela ocupa a largura toda e perde ~2 mm em cima e ~7 mm embaixo (só fundo e onda). */
-  .page { width: 105mm; height: 148mm; position: relative; overflow: hidden; margin: 0 auto; background: #0d1a34; }
+  /* --b = sangria (0 na tela; flyer.mjs --sangria=3 põe 3mm). O conteúdo fica em .trim, no tamanho final A6. */
+  :root { --b: 0mm; }
+  .page { width: calc(105mm + 2 * var(--b)); height: calc(148mm + 2 * var(--b)); position: relative; overflow: hidden; margin: 0 auto; background: #0d1a34; }
+  .trim { position: absolute; left: var(--b); top: var(--b); width: 105mm; height: 148mm; }
   @media print { html, body { background: none; } }
   /* A arte é cortada logo abaixo dos 3 benefícios: a barra antiga dela (QR falso, frase) não entra no PDF,
      mesmo em leitores que não desenham a transparência do degradê da faixa de baixo. */
-  .art { position: absolute; left: 0; width: 105mm; top: calc(-20 / 1536 * 157.5mm); height: calc(117.4mm + 20 / 1536 * 157.5mm); overflow: hidden; }
-  .art img.base { width: 105mm; height: 157.5mm; display: block; }
+  /* arte-flyer-sangria.webp = arte original (1024x1536) com 40px de borda esticada em volta, para cobrir a sangria. */
+  .art { position: absolute; left: calc(-1 * var(--b)); top: calc(-1 * var(--b)); width: calc(105mm + 2 * var(--b)); height: calc(117.4mm + var(--b)); overflow: hidden; }
+  .art img.base { position: absolute; left: calc(var(--b) - 40 / 1024 * 105mm); top: calc(var(--b) - 60 / 1024 * 105mm); width: calc(1104 / 1024 * 105mm); height: calc(1616 / 1024 * 105mm); display: block; }
   /* Faixa de baixo refeita em HTML (a da arte tinha o QR Code falso sobreposto à barra). Começa logo abaixo dos 3 benefícios. */
   .bottom { position: absolute; left: 0; right: 0; top: 117.4mm; bottom: 0; font-family: "Inter", "Segoe UI", sans-serif;
     background: #0d1a34; } /* cor sólida: degradê com transparência sai errado em alguns leitores de PDF */
@@ -34,13 +38,15 @@
   .foot { position: absolute; left: 0; right: 0; bottom: 5.2mm; display: flex; align-items: center; justify-content: center; gap: 2.4mm;
     color: #fff; font-size: 6.2pt; font-weight: 600; letter-spacing: .28em; white-space: nowrap; }
   .foot b { color: #FFA552; font-weight: 800; }
-  .wave { position: absolute; left: 0; right: 0; bottom: 0; height: 2.6mm; }
+  .wave { position: absolute; left: calc(-1 * var(--b)); right: calc(-1 * var(--b)); bottom: 0; height: 2.6mm; }
+  /* na sangria, abaixo da onda: laranja sólido (a onda em si mantém a forma e a altura do corte final) */
+  .bottom::after { content: ""; position: absolute; left: calc(-1 * var(--b)); right: calc(-1 * var(--b)); bottom: calc(-1 * var(--b)); height: calc(var(--b) + .2mm); background: #F7913D; }
 </style>
 </head>
 <body>
-<section class="page">
+<section class="page"><div class="trim">
   <div class="art">
-    <img class="base" src="arte-flyer.webp" alt="">
+    <img class="base" src="arte-flyer-sangria.webp" alt="">
   </div>
   <div class="bottom">
     <div class="bar">
@@ -51,6 +57,6 @@
     <p class="foot"><svg width="11" height="11" viewBox="0 0 24 24" fill="#fff"><ellipse cx="12" cy="16" rx="5.2" ry="4.4"/><ellipse cx="5.4" cy="10" rx="2.2" ry="2.8"/><ellipse cx="9.6" cy="5.6" rx="2.2" ry="2.8"/><ellipse cx="14.4" cy="5.6" rx="2.2" ry="2.8"/><ellipse cx="18.6" cy="10" rx="2.2" ry="2.8"/></svg>PETGPS <b>•</b> CUIDANDO DE QUEM VOCÊ AMA</p>
     <svg class="wave" viewBox="0 0 400 10" preserveAspectRatio="none"><path d="M0 6 C 80 0, 160 10, 240 5 S 360 1, 400 4 L 400 10 L 0 10 Z" fill="#F7913D"/></svg>
   </div>
-</section>
+</div></section>
 </body>
 </html>

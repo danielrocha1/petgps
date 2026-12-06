@@ -6,16 +6,17 @@
 <style>
   @font-face { font-family: "Inter"; src: url("../frontend/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; }
   @page { size: 105mm 148mm; margin: 0; }
-  :root { --navy: #14233C; --coral: #C4462A; --peach: #FFB48A; --sand: #FAF6F0; --ink: #172033; --muted: #5C6475; }
+  /* --b = sangria (0 na tela; flyer.mjs --sangria=3 põe 3mm): o fundo cobre a sangria e as margens crescem junto. */
+  :root { --b: 0mm; --navy: #14233C; --coral: #C4462A; --peach: #FFB48A; --sand: #FAF6F0; --ink: #172033; --muted: #5C6475; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: #888; }
   body { font-family: "Inter", "Segoe UI", sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .page { width: 105mm; height: 148mm; overflow: hidden; position: relative; page-break-after: always; margin: 0 auto 8mm; }
+  .page { width: calc(105mm + 2 * var(--b)); height: calc(148mm + 2 * var(--b)); overflow: hidden; position: relative; page-break-after: always; margin: 0 auto 8mm; }
   @media print { html, body { background: none; } .page { margin: 0; } }
 
   /* ---------------- Frente */
-  .front { background: var(--navy); color: #fff; padding: 9mm 8mm 8mm; display: flex; flex-direction: column; }
-  .front::before { content: ""; position: absolute; right: -32mm; top: 18mm; width: 80mm; height: 80mm; border-radius: 50%;
+  .front { background: var(--navy); color: #fff; padding: calc(9mm + var(--b)) calc(8mm + var(--b)) calc(8mm + var(--b)); display: flex; flex-direction: column; }
+  .front::before { content: ""; position: absolute; right: calc(-32mm + var(--b)); top: calc(18mm + var(--b)); width: 80mm; height: 80mm; border-radius: 50%;
     background: radial-gradient(circle, rgba(196,70,42,.85), rgba(196,70,42,0) 68%); }
   .logo { display: flex; align-items: center; gap: 2mm; font-weight: 800; font-size: 13pt; letter-spacing: -.02em; position: relative; }
   .logo .pin { width: 7mm; height: 7mm; border-radius: 2mm; background: var(--peach); display: grid; place-items: center; }
@@ -51,7 +52,7 @@
   .wa .t3 { font-size: 6.4pt; color: var(--muted); margin-top: .8mm; line-height: 1.3; }
 
   /* ---------------- Verso */
-  .back { background: var(--sand); color: var(--ink); padding: 9mm 8mm 8mm; display: flex; flex-direction: column; }
+  .back { background: var(--sand); color: var(--ink); padding: calc(9mm + var(--b)) calc(8mm + var(--b)) calc(8mm + var(--b)); display: flex; flex-direction: column; }
   .back h2 { font-size: 14.5pt; line-height: 1.1; font-weight: 800; letter-spacing: -.03em; color: var(--navy); }
   .back .sub { margin-top: 1.8mm; font-size: 7.6pt; color: var(--muted); line-height: 1.4; }
   ul.feat { margin-top: 5mm; list-style: none; display: grid; gap: 1.9mm; }
