@@ -196,7 +196,7 @@ function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChanne
 
 type Detail = {
   customer: { id: string; name: string; email: string; phone: string | null; email_verified: boolean; has_logged_in: boolean };
-  pets: { id: string; name: string; species: string; breed: string | null; active_codes: string | null }[];
+  pets: { id: string; name: string; species: string; breed: string | null; photo_url: string | null; active_codes: string | null }[];
   subscriptions: { status: string; plan_name: string; started_at: string | null; created_at: string }[];
 };
 
@@ -239,7 +239,7 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
             <ul className="divide-y divide-line">
               {pets.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5 sm:px-6">
-                  <Avatar name={p.name} size={40} square />
+                  <Avatar name={p.name} src={p.photo_url} size={40} square />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium text-fg">{p.name}</span>
                     <span className="text-[12.5px] text-fg-3">{label("species", p.species)}{p.breed ? ` · ${p.breed}` : ""}</span>

@@ -87,7 +87,7 @@ func coalesce(a, b *string) *string {
 // ---------------------------------------------------------------- Tutor
 
 func (s *Server) listMyTags(c *fiber.Ctx) error {
-	items, err := s.queryList(c.UserContext(), `SELECT t.id, t.public_code, t.status, t.activated_at, t.pet_id, p.name AS pet_name,
+	items, err := s.queryList(c.UserContext(), `SELECT t.id, t.public_code, t.status, t.activated_at, t.pet_id, p.name AS pet_name, p.photo_key AS pet_photo_key,
 		(SELECT max(created_at) FROM scan_events se WHERE se.tag_id=t.id) AS last_scan_at,
 		(SELECT count(*) FROM scan_events se WHERE se.tag_id=t.id) AS scans
 		FROM nfc_tags t LEFT JOIN pets p ON p.id=t.pet_id WHERE t.owner_id=$1 ORDER BY t.activated_at DESC NULLS LAST`, mustPrincipal(c).UserID)
@@ -99,6 +99,7 @@ func (s *Server) listMyTags(c *fiber.Ctx) error {
 		it["display_code"] = security.FormatPublicCode(code)
 		it["public_url"] = s.tagURL(code, "")
 	}
+	s.attachPhotos(items, "pet_photo_key", "pet_photo_url")
 	return c.JSON(fiber.Map{"items": items})
 }
 
@@ -615,7 +616,7 @@ func (s *Server) adminTags(c *fiber.Ctx) error {
 	}
 	args = append(args, pg.Limit, pg.Offset)
 	items, err := s.queryList(ctx, fmt.Sprintf(`SELECT t.id, t.serial, t.public_code, t.status, t.manufactured_at, t.activated_at, t.created_at,
-		t.pet_id, p.name AS pet_name, u.email AS owner_email, t.partner_id, pa.name AS partner_name, t.batch_id
+		t.pet_id, p.name AS pet_name, p.photo_key AS pet_photo_key, u.email AS owner_email, t.partner_id, pa.name AS partner_name, t.batch_id
 		FROM nfc_tags t LEFT JOIN pets p ON p.id=t.pet_id LEFT JOIN users u ON u.id=t.owner_id LEFT JOIN partners pa ON pa.id=t.partner_id
 		WHERE %s ORDER BY t.serial DESC LIMIT $%d OFFSET $%d`, w, len(args)-1, len(args)), args...)
 	if err != nil {
@@ -626,6 +627,7 @@ func (s *Server) adminTags(c *fiber.Ctx) error {
 		it["display_code"] = security.FormatPublicCode(code)
 		it["public_url"] = s.tagURL(code, "")
 	}
+	s.attachPhotos(items, "pet_photo_key", "pet_photo_url")
 	return listResponse(c, items, total, pg)
 }
 

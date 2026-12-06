@@ -92,6 +92,15 @@ func (s *Server) photoURL(key *string) *string {
 	return &u
 }
 
+// attachPhotos troca, em cada item, a chave interna da foto (keyField) pela URL pública (urlField).
+func (s *Server) attachPhotos(items []map[string]any, keyField, urlField string) {
+	for _, it := range items {
+		k, _ := it[keyField].(string)
+		it[urlField] = s.photoURL(&k)
+		delete(it, keyField)
+	}
+}
+
 // ---------------------------------------------------------------- Tutor
 
 func (s *Server) listMyPets(c *fiber.Ctx) error {
@@ -104,11 +113,7 @@ func (s *Server) listMyPets(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	for _, it := range items {
-		k, _ := it["photo_key"].(string)
-		it["photo_url"] = s.photoURL(&k)
-		delete(it, "photo_key")
-	}
+	s.attachPhotos(items, "photo_key", "photo_url")
 	return c.JSON(fiber.Map{"items": items})
 }
 
@@ -451,11 +456,12 @@ func (s *Server) customerOverview(c *fiber.Ctx) error {
 		Scan(&pets, &activeTags, &scans30, &locs30); err != nil {
 		return err
 	}
-	latest, err := s.queryList(ctx, `SELECT l.id, l.latitude, l.longitude, l.accuracy_m, l.method, l.precision_level, l.created_at, pt.name AS pet_name
+	latest, err := s.queryList(ctx, `SELECT l.id, l.latitude, l.longitude, l.accuracy_m, l.method, l.precision_level, l.created_at, pt.name AS pet_name, pt.photo_key AS pet_photo_key
 		FROM location_events l LEFT JOIN pets pt ON pt.id=l.pet_id WHERE l.owner_id=$1 ORDER BY l.created_at DESC LIMIT 5`, p.UserID)
 	if err != nil {
 		return err
 	}
+	s.attachPhotos(latest, "pet_photo_key", "pet_photo_url")
 	var subStatus, planName *string
 	err = s.DB.QueryRow(ctx, `SELECT s.status, sp.name FROM subscriptions s JOIN subscription_plans sp ON sp.id=s.plan_id
 		WHERE s.user_id=$1 ORDER BY (s.status IN ('AUTHORIZED','PAUSED')) DESC, s.created_at DESC LIMIT 1`, p.UserID).Scan(&subStatus, &planName)

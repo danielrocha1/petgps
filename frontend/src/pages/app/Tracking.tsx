@@ -13,7 +13,7 @@ import type { MapPoint } from "../../components/Map";
 
 const MapView = lazy(() => import("../../components/Map").then((m) => ({ default: m.MapView })));
 
-type Tag = { id: string; display_code: string; public_url: string; status: string; activated_at: string | null; pet_id: string | null; pet_name: string | null; last_scan_at: string | null; scans: number };
+type Tag = { id: string; display_code: string; public_url: string; status: string; activated_at: string | null; pet_id: string | null; pet_name: string | null; pet_photo_url: string | null; last_scan_at: string | null; scans: number };
 type PetOpt = { id: string; name: string; photo_url: string | null; species: string; active_tags: number };
 
 // ---------------------------------------------------------------- Minhas tags
@@ -52,7 +52,7 @@ export function TagsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span className={cx("flex h-11 w-11 items-center justify-center rounded-xl", t.status === "ACTIVE" ? "bg-success-soft text-success" : "bg-sunken text-fg-3")}><Nfc className="h-5 w-5" /></span>
-                    <div><p className="font-mono text-lg font-bold tracking-wide text-fg">{t.display_code}</p><p className="text-[13px] text-fg-3">{t.pet_name ?? "—"} · desde {d(t.activated_at)}</p></div>
+                    <div><p className="font-mono text-lg font-bold tracking-wide text-fg">{t.display_code}</p><p className="flex items-center gap-1.5 text-[13px] text-fg-3">{t.pet_name && <Avatar name={t.pet_name} src={t.pet_photo_url} size={20} />}{t.pet_name ?? "—"} · desde {d(t.activated_at)}</p></div>
                   </div>
                   <StatusBadge status={t.status}>{label("tagStatus", t.status)}</StatusBadge>
                 </div>

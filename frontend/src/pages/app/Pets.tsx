@@ -8,13 +8,13 @@ import { useFetch } from "../../lib/hooks";
 import { ago, dt, g, label, petStatusLabel } from "../../lib/format";
 import { useAuth } from "../../lib/auth";
 import {
-  Alert, Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, cx, useConfirm, useToast,
+  Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, cx, useConfirm, useToast,
 } from "../../ds";
 import { PetEditForm, PetWizard, petFromApi, petToApi } from "../../components/PetForm";
 
 type PetRow = { id: string; name: string; species: string; breed: string | null; sex: string; status: string; photo_url: string | null; active_tags: number; last_scan_at: string | null };
 type Overview = { pets: number; active_tags: number; scans_30d: number; locations_30d: number; subscription_status: string | null; plan_name: string | null; email_verified: boolean;
-  latest_locations: { id: string; pet_name: string; created_at: string; precision_level: string }[] };
+  latest_locations: { id: string; pet_name: string; pet_photo_url: string | null; created_at: string; precision_level: string }[] };
 
 function PetPhoto({ src, name, className }: { src: string | null; name: string; className?: string }) {
   return (
@@ -106,7 +106,7 @@ export function Overview() {
           <ul className="divide-y divide-line">
             {o.latest_locations.map((l) => (
               <li key={l.id}><Link to={`/app/mapa?loc=${l.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-surface-2 sm:px-6">
-                <span><span className="block text-sm font-medium text-fg">{l.pet_name}</span><span className="text-[12.5px] text-fg-3">{dt(l.created_at)} · {ago(l.created_at)}</span></span>
+                <span className="flex min-w-0 items-center gap-3"><Avatar name={l.pet_name} src={l.pet_photo_url} size={36} square /><span><span className="block text-sm font-medium text-fg">{l.pet_name}</span><span className="text-[12.5px] text-fg-3">{dt(l.created_at)} · {ago(l.created_at)}</span></span></span>
                 <span className="flex items-center gap-2"><StatusBadge status={l.precision_level}>Precisão {label("precision", l.precision_level).toLowerCase()}</StatusBadge><ChevronRight className="h-4 w-4 text-fg-3" /></span>
               </Link></li>
             ))}

@@ -213,12 +213,13 @@ func (s *Server) customerSaleDetail(c *fiber.Ctx, id string) error {
 	if err != nil {
 		return err
 	}
-	pets, err := s.queryList(ctx, `SELECT p.id, p.name, p.species, p.breed, p.status, p.created_at,
+	pets, err := s.queryList(ctx, `SELECT p.id, p.name, p.species, p.breed, p.status, p.photo_key, p.created_at,
 		(SELECT string_agg(t.public_code, ',') FROM nfc_tags t WHERE t.pet_id=p.id AND t.status='ACTIVE') AS active_codes
 		FROM pets p WHERE p.owner_id=$1 AND p.deleted_at IS NULL ORDER BY p.created_at`, id)
 	if err != nil {
 		return err
 	}
+	s.attachPhotos(pets, "photo_key", "photo_url")
 	subs, err := s.queryList(ctx, `SELECT s.status, sp.name AS plan_name, s.started_at, s.created_at FROM subscriptions s
 		JOIN subscription_plans sp ON sp.id=s.plan_id WHERE s.user_id=$1 ORDER BY s.created_at DESC LIMIT 5`, id)
 	if err != nil {

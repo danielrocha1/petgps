@@ -73,12 +73,12 @@ export function AdminPets() {
   return (
     <>
       <PageHeader title="Animais" description="Todos os animais cadastrados na plataforma." />
-      <DataTable<{ id: string; name: string; species: string; breed: string | null; sex: string; status: string; created_at: string; owner_name: string; owner_email: string; partner_name: string | null; active_tags: number }>
+      <DataTable<{ id: string; name: string; species: string; breed: string | null; sex: string; status: string; photo_url: string | null; created_at: string; owner_name: string; owner_email: string; partner_name: string | null; active_tags: number }>
         path={`/admin/pets${status ? `?status=${status}` : ""}`} searchPlaceholder="Nome do animal ou e-mail do tutor" exportHref="/api/admin/export/pets" caption="Animais"
         empty={{ title: "Nenhum animal encontrado", icon: <PawPrint className="h-5 w-5" /> }}
         filters={<FilterSelect label="Situação" value={status} onChange={setStatus} options={statusOpts({ ACTIVE: "Em casa", LOST: "Perdidos", FOUND: "Encontrados", INACTIVE: "Inativos" }, "Todas as situações")} />}
         columns={[
-          { key: "name", label: "Animal", primary: true, sortValue: (r) => r.name.toLowerCase(), render: (r) => <span><span className="block font-medium">{r.name}</span><span className="text-[12.5px] text-fg-3">{label("species", r.species)}{r.breed ? ` · ${r.breed}` : ""}</span></span> },
+          { key: "name", label: "Animal", primary: true, sortValue: (r) => r.name.toLowerCase(), render: (r) => <span className="flex items-center gap-3"><Avatar name={r.name} src={r.photo_url} size={40} square /><span><span className="block font-medium">{r.name}</span><span className="text-[12.5px] text-fg-3">{label("species", r.species)}{r.breed ? ` · ${r.breed}` : ""}</span></span></span> },
           { key: "status", label: "Situação", render: (r) => <StatusBadge status={r.status}>{petStatusLabel(r.status, r.sex)}</StatusBadge> },
           { key: "owner", label: "Tutor", render: (r) => <span><span className="block">{r.owner_name}</span><span className="text-[12.5px] text-fg-3">{r.owner_email}</span></span> },
           { key: "partner_name", label: "Parceiro", hideOnMobile: true, render: (r) => <span className="text-fg-2">{r.partner_name ?? "—"}</span> },
@@ -92,7 +92,7 @@ export function AdminPets() {
 
 // ---------------------------------------------------------------- Tags e estoque
 
-type TagRow = { id: string; serial: number; display_code: string; public_url: string; status: string; activated_at: string | null; pet_name: string | null; owner_email: string | null; partner_name: string | null };
+type TagRow = { id: string; serial: number; display_code: string; public_url: string; status: string; activated_at: string | null; pet_name: string | null; pet_photo_url: string | null; owner_email: string | null; partner_name: string | null };
 const serial = (n: number) => `PG${String(n).padStart(7, "0")}`;
 
 export function AdminTags() {
@@ -146,7 +146,7 @@ export function AdminTags() {
             <span><a className="font-mono text-[13.5px] font-semibold text-fg underline-offset-2 hover:underline" href={r.public_url} target="_blank" rel="noreferrer">{r.display_code}</a><span className="block text-[12px] text-fg-3">{serial(r.serial)}</span></span>
           ) },
           { key: "status", label: "Situação", render: (r) => <StatusBadge status={r.status}>{label("tagStatus", r.status)}</StatusBadge> },
-          { key: "pet", label: "Animal / tutor", render: (r) => r.pet_name ? <span><span className="block">{r.pet_name}</span><span className="text-[12.5px] text-fg-3">{r.owner_email}</span></span> : <span className="text-fg-3">—</span> },
+          { key: "pet", label: "Animal / tutor", render: (r) => r.pet_name ? <span className="flex items-center gap-2.5"><Avatar name={r.pet_name} src={r.pet_photo_url} size={32} square /><span><span className="block">{r.pet_name}</span><span className="text-[12.5px] text-fg-3">{r.owner_email}</span></span></span> : <span className="text-fg-3">—</span> },
           { key: "partner_name", label: "Parceiro", hideOnMobile: true, render: (r) => <span className="text-fg-2">{r.partner_name ?? "Central"}</span> },
           { key: "activated_at", label: "Ativação", hideOnMobile: true, sortValue: (r) => r.activated_at ?? "", render: (r) => <span className="text-fg-2">{d(r.activated_at)}</span> },
         ]}
