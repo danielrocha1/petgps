@@ -48,7 +48,7 @@ export function PanelLayout({ area, home, groups, bottomNav, search, loadAlerts,
   if (current && loc.pathname.length > current.to.length + 1) crumbs.push({ label: loc.pathname.endsWith("/novo") ? "Novo" : "Detalhes", to: "" });
 
   const nav = (compact: boolean) => (
-    <nav aria-label={`Navegação — ${area}`} className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
+    <nav aria-label={`Navegação — ${area}`} className="scroll-stick flex-1 space-y-5 overflow-y-auto px-3 py-2">
       {visible.map((g, gi) => (
         <div key={gi}>
           {g.title && !compact && <p className="mb-1.5 px-2.5 type-label text-sidebar-fg/55">{g.title}</p>}
