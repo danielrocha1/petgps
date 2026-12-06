@@ -10,14 +10,16 @@
   html, body { background: #888; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   /* A arte é 2:3 e o A6 é 1:1,41: ela ocupa a largura toda e perde ~2 mm em cima e ~7 mm embaixo (só fundo e onda). */
-  .page { width: 105mm; height: 148mm; position: relative; overflow: hidden; margin: 0 auto; background: #14233C; }
+  .page { width: 105mm; height: 148mm; position: relative; overflow: hidden; margin: 0 auto; background: #0d1a34; }
   @media print { html, body { background: none; } }
-  .art { position: absolute; left: 0; width: 105mm; height: 157.5mm; top: calc(-20 / 1536 * 157.5mm); }
-  .art img.base { width: 100%; height: 100%; display: block; }
+  /* A arte é cortada logo abaixo dos 3 benefícios: a barra antiga dela (QR falso, frase) não entra no PDF,
+     mesmo em leitores que não desenham a transparência do degradê da faixa de baixo. */
+  .art { position: absolute; left: 0; width: 105mm; top: calc(-20 / 1536 * 157.5mm); height: calc(117.4mm + 20 / 1536 * 157.5mm); overflow: hidden; }
+  .art img.base { width: 105mm; height: 157.5mm; display: block; }
   /* Faixa de baixo refeita em HTML (a da arte tinha o QR Code falso sobreposto à barra). Começa logo abaixo dos 3 benefícios. */
-  .bottom { position: absolute; left: 0; right: 0; top: 114.6mm; bottom: 0; font-family: "Inter", "Segoe UI", sans-serif;
-    background: linear-gradient(180deg, rgba(13,26,52,0) 0, rgba(13,26,52,.9) 1.6mm, #0d1a34 3mm, #0b1730 100%); }
-  .bar { position: absolute; left: 7mm; right: 7mm; top: 3.4mm; height: 18.4mm; border-radius: 9.2mm;
+  .bottom { position: absolute; left: 0; right: 0; top: 117.4mm; bottom: 0; font-family: "Inter", "Segoe UI", sans-serif;
+    background: #0d1a34; } /* cor sólida: degradê com transparência sai errado em alguns leitores de PDF */
+  .bar { position: absolute; left: 7mm; right: 7mm; top: .6mm; height: 18.4mm; border-radius: 9.2mm;
     background: linear-gradient(90deg, #F7913D, #FFA552); box-shadow: 0 1.2mm 3mm rgba(0,0,0,.35);
     display: flex; align-items: center; padding: 0 2mm 0 2.4mm; gap: 2.6mm; }
   .wa-ic { flex: none; width: 14.8mm; height: 14.8mm; display: block; filter: drop-shadow(0 .5mm 1mm rgba(0,0,0,.22)); }
