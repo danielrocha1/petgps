@@ -168,7 +168,7 @@ func (s *Server) getMyPet(c *fiber.Ctx) error {
 func (s *Server) petDetail(c *fiber.Ctx, petID, ownerID string, status int) error {
 	ctx := c.UserContext()
 	rows, err := s.queryList(ctx, `
-		SELECT p.id, p.name, p.species, p.breed, p.sex, p.birth_date::text AS birth_date, p.size, p.color, p.status, p.lost_since, p.photo_key,
+		SELECT p.id, p.name, p.species, p.breed, p.sex, p.birth_date::text AS birth_date, p.size, p.color, p.status, p.lost_since, p.lost_report, p.lost_report_public, p.photo_key,
 		  p.created_at, p.updated_at, pp.physical_traits, pp.behavior, pp.medical_info, pp.medical_info_public, pp.medical_critical,
 		  pp.notes, pp.public_message, pp.contact_phone, pp.show_whatsapp, pp.show_call
 		FROM pets p JOIN pet_profiles pp ON pp.pet_id=p.id
@@ -297,19 +297,28 @@ func (s *Server) setPetStatus(c *fiber.Ctx) error {
 	}
 	var r struct {
 		Status string `json:"status"`
+		// Relato da perda (como, onde, quando). Só vale para LOST; ao sair de LOST é apagado.
+		LostReport       string `json:"lost_report"`
+		LostReportPublic *bool  `json:"lost_report_public"`
 	}
 	if err := bind(c, &r); err != nil {
 		return err
 	}
 	v := newV()
 	v.oneOf("status", r.Status, "ACTIVE", "LOST", "FOUND", "INACTIVE")
+	v.str("lost_report", &r.LostReport, 0, 1000)
 	if err := v.err(); err != nil {
 		return err
 	}
+	public := r.LostReportPublic == nil || *r.LostReportPublic
+	if r.Status != "LOST" {
+		r.LostReport, public = "", true
+	}
 	p := mustPrincipal(c)
 	tag, err := s.DB.Exec(c.UserContext(), `UPDATE pets SET status=$3,
-		lost_since = CASE WHEN $3='LOST' THEN COALESCE(lost_since, now()) ELSE NULL END, updated_at=now()
-		WHERE id=$1 AND owner_id=$2 AND deleted_at IS NULL`, id, p.UserID, r.Status)
+		lost_since = CASE WHEN $3='LOST' THEN COALESCE(lost_since, now()) ELSE NULL END,
+		lost_report=$4, lost_report_public=$5, updated_at=now()
+		WHERE id=$1 AND owner_id=$2 AND deleted_at IS NULL`, id, p.UserID, r.Status, r.LostReport, public)
 	if err != nil {
 		return err
 	}

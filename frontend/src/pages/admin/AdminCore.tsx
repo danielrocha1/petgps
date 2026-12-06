@@ -73,13 +73,14 @@ export function AdminPets() {
   return (
     <>
       <PageHeader title="Animais" description="Todos os animais cadastrados na plataforma." />
-      <DataTable<{ id: string; name: string; species: string; breed: string | null; sex: string; status: string; photo_url: string | null; created_at: string; owner_name: string; owner_email: string; partner_name: string | null; active_tags: number }>
+      <DataTable<{ id: string; name: string; species: string; breed: string | null; sex: string; status: string; lost_since: string | null; lost_report: string | null; photo_url: string | null; created_at: string; owner_name: string; owner_email: string; partner_name: string | null; active_tags: number }>
         path={`/admin/pets${status ? `?status=${status}` : ""}`} searchPlaceholder="Nome do animal ou e-mail do tutor" exportHref="/api/admin/export/pets" caption="Animais"
         empty={{ title: "Nenhum animal encontrado", icon: <PawPrint className="h-5 w-5" /> }}
         filters={<FilterSelect label="Situação" value={status} onChange={setStatus} options={statusOpts({ ACTIVE: "Em casa", LOST: "Perdidos", FOUND: "Encontrados", INACTIVE: "Inativos" }, "Todas as situações")} />}
         columns={[
           { key: "name", label: "Animal", primary: true, sortValue: (r) => r.name.toLowerCase(), render: (r) => <span className="flex items-center gap-3"><Avatar name={r.name} src={r.photo_url} size={40} square /><span><span className="block font-medium">{r.name}</span><span className="text-[12.5px] text-fg-3">{label("species", r.species)}{r.breed ? ` · ${r.breed}` : ""}</span></span></span> },
-          { key: "status", label: "Situação", render: (r) => <StatusBadge status={r.status}>{petStatusLabel(r.status, r.sex)}</StatusBadge> },
+          { key: "status", label: "Situação", render: (r) => <span className="block max-w-[280px]"><StatusBadge status={r.status}>{petStatusLabel(r.status, r.sex)}</StatusBadge>
+            {r.status === "LOST" && <span className="mt-1 block text-[12.5px] text-fg-3">{r.lost_since ? `desde ${d(r.lost_since)}` : ""}{r.lost_report ? <span className="line-clamp-2 text-fg-2" title={r.lost_report}>{r.lost_report}</span> : <span className="block italic">sem relato</span>}</span>}</span> },
           { key: "owner", label: "Tutor", render: (r) => <span><span className="block">{r.owner_name}</span><span className="text-[12.5px] text-fg-3">{r.owner_email}</span></span> },
           { key: "partner_name", label: "Parceiro", hideOnMobile: true, render: (r) => <span className="text-fg-2">{r.partner_name ?? "—"}</span> },
           { key: "active_tags", label: "Tags ativas", align: "right", sortValue: (r) => r.active_tags },

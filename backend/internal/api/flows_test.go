@@ -855,3 +855,46 @@ func TestDashboardsSeries(t *testing.T) {
 		t.Fatalf("série do parceiro com %d dias", len(d))
 	}
 }
+
+// ---------------------------------------------------------------- Relato da perda
+
+func TestLostReport(t *testing.T) {
+	e := newEnv(t)
+	owner, _, petID, _, code := activePetTag(e)
+	status := "/api/customer/pets/" + petID + "/status"
+	publicReport := func() string {
+		r := e.client().do("GET", "/api/public/tags/"+code, nil)
+		expect(t, r, 200)
+		s, _ := r.JSON["pet"].(map[string]any)["lost_report"].(string)
+		return s
+	}
+
+	// relato privado: o tutor vê, a página pública não
+	expect(t, owner.do("POST", status, map[string]any{"status": "LOST", "lost_report": "  Fugiu no parque, rua X  ", "lost_report_public": false}), 200)
+	d := owner.do("GET", "/api/customer/pets/"+petID, nil)
+	if d.str("lost_report") != "Fugiu no parque, rua X" || d.JSON["lost_report_public"] != false {
+		t.Fatalf("relato do tutor: %s", d.Body)
+	}
+	if s := publicReport(); s != "" {
+		t.Fatalf("relato privado apareceu na página pública: %q", s)
+	}
+
+	// relato público aparece para quem encontrou; lost_since não muda ao editar o relato
+	since := d.str("lost_since")
+	expect(t, owner.do("POST", status, map[string]any{"status": "LOST", "lost_report": "Fugiu assustado com fogos", "lost_report_public": true}), 200)
+	if s := publicReport(); s != "Fugiu assustado com fogos" {
+		t.Fatalf("relato público: %q", s)
+	}
+	if d2 := owner.do("GET", "/api/customer/pets/"+petID, nil); d2.str("lost_since") != since {
+		t.Fatal("editar o relato mudou a data da perda")
+	}
+
+	// limite de tamanho
+	expect(t, owner.do("POST", status, map[string]any{"status": "LOST", "lost_report": strings.Repeat("a", 1001)}), 422)
+
+	// encontrado: relato apagado
+	expect(t, owner.do("POST", status, map[string]any{"status": "FOUND"}), 200)
+	if d3 := owner.do("GET", "/api/customer/pets/"+petID, nil); d3.str("lost_report") != "" {
+		t.Fatalf("relato não foi apagado: %s", d3.Body)
+	}
+}

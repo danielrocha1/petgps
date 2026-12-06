@@ -8,7 +8,7 @@ import { Button, Logo, cx } from "../../ds";
 
 type PublicPet = {
   name: string; species: string; breed: string | null; sex: string; age_years: number | null; size: string | null; color: string | null;
-  photo_url: string | null; status: string; lost_since: string | null; physical_traits: string; behavior: string; public_message: string;
+  photo_url: string | null; status: string; lost_since: string | null; lost_report?: string; physical_traits: string; behavior: string; public_message: string;
   medical_info?: string; medical_critical: boolean; has_whatsapp: boolean; has_call: boolean;
   emergency_contacts: { name: string; relationship: string; phone: string }[];
 };
@@ -119,6 +119,16 @@ export default function PetPublic() {
         <p className="px-2 text-center text-[17px] font-semibold leading-snug text-navy">
           {pet.public_message || (lost ? `Estou ${g(pet.sex, "perdido")}. Minha família está me procurando!` : `Obrigado por ajudar ${o} ${pet.name}!`)}
         </p>
+
+        {lost && pet.lost_report && (
+          <section className="rounded-3xl bg-[var(--danger-soft)] p-5 ring-1 ring-[var(--danger)]/20">
+            <h2 className="mb-2 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-[var(--danger)]">
+              <AlertTriangle className="h-4 w-4" aria-hidden /> Como {o} {pet.name} se perdeu
+              {pet.lost_since && <span className="ml-auto font-semibold normal-case tracking-normal text-n-600">{new Date(pet.lost_since).toLocaleDateString("pt-BR")}</span>}
+            </h2>
+            <p className="whitespace-pre-line text-[15px] leading-relaxed text-navy">{pet.lost_report}</p>
+          </section>
+        )}
 
         <section aria-live="polite" className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5">
           <LocationBlock state={loc} name={pet.name} o={o} precision={precision} onShare={shareLocation} />

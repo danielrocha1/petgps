@@ -9,7 +9,7 @@ import { useFetch } from "../../lib/hooks";
 import { ago, dt, g, label, petStatusLabel } from "../../lib/format";
 import { useAuth } from "../../lib/auth";
 import {
-  Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, cx, useConfirm, useToast,
+  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, EmptyState, ErrorState, LoadingState, Modal, PageHeader, StatusBadge, Textarea, cx, useConfirm, useToast,
 } from "../../ds";
 import { PetEditForm, PetWizard, petFromApi, petToApi } from "../../components/PetForm";
 
@@ -209,6 +209,7 @@ export function PetDetail() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pet = useFetch<any>(`/customer/pets/${id}`);
   const [uploading, setUploading] = useState(false);
+  const [lostOpen, setLostOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   if (pet.error) return <ErrorState message={pet.error} onRetry={pet.reload} />;
   if (!pet.data) return <LoadingState variant="page" />;
@@ -222,7 +223,7 @@ export function PetDetail() {
     finally { setUploading(false); }
   };
   const setStatus = async (status: string) => {
-    if (status === "LOST" && !(await confirm({ title: `Marcar ${p.name} como ${g(p.sex, "perdido")}?`, description: "A página da tag passa a mostrar o aviso de animal perdido para quem encontrar.", confirmLabel: `Marcar como ${g(p.sex, "perdido")}`, danger: true }))) return;
+    if (status === "LOST") { setLostOpen(true); return; }
     await api.post(`/customer/pets/${id}/status`, { status });
     toast.success(status === "LOST" ? `${g(p.sex, "Marcado")} como ${g(p.sex, "perdido")}` : status === "FOUND" ? `Que bom que ${p.name} foi ${g(p.sex, "encontrado")}!` : "Situação atualizada");
     pet.reload();
@@ -268,6 +269,21 @@ export function PetDetail() {
         </div>
       </div>
 
+      {p.status === "LOST" && (
+        <Card className="mb-6 border-danger/40!">
+          <CardHeader title="Relato da perda" description={`${g(p.sex, "Perdido")} desde ${dt(p.lost_since)} · ${p.lost_report_public ? "aparece na página da tag" : "visível só para você"}`}
+            action={<Button size="sm" variant="outline" onClick={() => setLostOpen(true)}>{p.lost_report ? "Editar relato" : "Escrever relato"}</Button>} />
+          {p.lost_report ? <p className="whitespace-pre-line text-[14.5px] leading-relaxed text-fg-2">{p.lost_report}</p>
+            : <p className="text-[14px] text-fg-3">Nenhum relato ainda. Contar como e onde {p.name} se perdeu ajuda quem encontrar a reconhecer e devolver.</p>}
+        </Card>
+      )}
+
+      <LostReportModal open={lostOpen} onClose={() => setLostOpen(false)} pet={p} onSaved={(first) => {
+        setLostOpen(false);
+        toast.success(first ? `${g(p.sex, "Marcado")} como ${g(p.sex, "perdido")}` : "Relato atualizado");
+        pet.reload();
+      }} />
+
       {activeTags.length === 0 && (
         <Alert tone="warning" title="Ative uma tag para proteger" className="mb-6" action={<Link to={`/app/ativar?pet=${id}`}><Button size="sm" variant="secondary">Ativar tag</Button></Link>}>
           Sem uma identificação ativa, quem encontrar {p.name} não consegue avisar você.
@@ -285,3 +301,37 @@ export function PetDetail() {
   );
 }
 
+
+// Relato da perda: pedido ao marcar como perdido e editável enquanto o animal estiver perdido.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function LostReportModal({ open, onClose, pet, onSaved }: { open: boolean; onClose: () => void; pet: any; onSaved: (first: boolean) => void }) {
+  const first = pet.status !== "LOST";
+  const [report, setReport] = useState("");
+  const [isPublic, setPublic] = useState(true);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open && !wasOpen) { setWasOpen(true); setReport(pet.lost_report ?? ""); setPublic(pet.lost_report_public ?? true); setError(undefined); }
+  if (!open && wasOpen) setWasOpen(false);
+  const submit = async () => {
+    if (report.trim().length < 10) { setError("Conte em poucas palavras como aconteceu (mínimo de 10 caracteres)."); return; }
+    setBusy(true);
+    try { await api.post(`/customer/pets/${pet.id}/status`, { status: "LOST", lost_report: report, lost_report_public: isPublic }); onSaved(first); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title={first ? `Marcar ${pet.name} como ${g(pet.sex, "perdido")}` : "Relato da perda"}
+      description={first ? "A página da tag passa a mostrar o aviso de animal perdido para quem encontrar." : undefined}
+      footer={<><Button variant="outline" onClick={onClose}>Cancelar</Button><Button variant={first ? "danger" : "secondary"} loading={busy} onClick={submit}>{first ? `Marcar como ${g(pet.sex, "perdido")}` : "Salvar relato"}</Button></>}>
+      <div className="space-y-4">
+        <Textarea label="Como aconteceu?" required rows={5} maxLength={1000} value={report} error={error}
+          onChange={(e) => { setReport(e.target.value); if (error) setError(undefined); }}
+          placeholder={`Ex.: ${pet.sex === "FEMALE" ? "Ela" : "Ele"} fugiu assustado com fogos no sábado à noite, perto da praça. Estava com a coleira azul. É ${g(pet.sex, "medroso")} e não deixa estranhos se aproximarem.`}
+          hint={`${report.length}/1000 · Onde e quando foi visto pela última vez, o que estava usando e como se aproximar.`} />
+        <Checkbox checked={isPublic} onChange={(e) => setPublic(e.target.checked)} label="Mostrar na página da tag"
+          description="Quem encontrar vê o relato junto com o aviso de perdido. Não coloque o endereço completo da sua casa." />
+      </div>
+    </Modal>
+  );
+}

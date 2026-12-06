@@ -40,6 +40,7 @@ type publicPet struct {
 	PhotoURL         *string          `json:"photo_url"`
 	Status           string           `json:"status"`
 	LostSince        *time.Time       `json:"lost_since"`
+	LostReport       string           `json:"lost_report,omitempty"`
 	PhysicalTraits   string           `json:"physical_traits"`
 	Behavior         string           `json:"behavior"`
 	PublicMessage    string           `json:"public_message"`
@@ -93,11 +94,12 @@ func (s *Server) publicTag(c *fiber.Ctx) error {
 	var photoKey *string
 	var contactPhone *string
 	var deleted *time.Time
-	err = s.DB.QueryRow(ctx, `SELECT p.name, p.species, p.breed, p.sex, p.birth_date, p.size, p.color, p.photo_key, p.status, p.lost_since, p.deleted_at,
+	err = s.DB.QueryRow(ctx, `SELECT p.name, p.species, p.breed, p.sex, p.birth_date, p.size, p.color, p.photo_key, p.status, p.lost_since,
+		CASE WHEN p.status='LOST' AND p.lost_report_public THEN p.lost_report ELSE '' END, p.deleted_at,
 		pp.physical_traits, pp.behavior, pp.public_message, CASE WHEN pp.medical_info_public THEN pp.medical_info ELSE '' END,
 		pp.medical_info_public AND pp.medical_critical, pp.contact_phone, pp.show_whatsapp, pp.show_call
 		FROM pets p JOIN pet_profiles pp ON pp.pet_id=p.id WHERE p.id=$1`, *petID).
-		Scan(&pet.Name, &pet.Species, &pet.Breed, &pet.Sex, &birth, &pet.Size, &pet.Color, &photoKey, &pet.Status, &pet.LostSince, &deleted,
+		Scan(&pet.Name, &pet.Species, &pet.Breed, &pet.Sex, &birth, &pet.Size, &pet.Color, &photoKey, &pet.Status, &pet.LostSince, &pet.LostReport, &deleted,
 			&pet.PhysicalTraits, &pet.Behavior, &pet.PublicMessage, &pet.MedicalInfo, &pet.MedicalCritical, &contactPhone, &pet.HasWhatsApp, &pet.HasCall)
 	if err != nil || deleted != nil || pet.Status == "INACTIVE" {
 		return errTagNotAvailable

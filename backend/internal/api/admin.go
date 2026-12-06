@@ -245,7 +245,7 @@ func (s *Server) adminPets(c *fiber.Ctx) error {
 		return err
 	}
 	args = append(args, pg.Limit, pg.Offset)
-	items, err := s.queryList(ctx, fmt.Sprintf(`SELECT p.id, p.name, p.species, p.breed, p.sex, p.status, p.photo_key, p.created_at, u.name AS owner_name, u.email AS owner_email,
+	items, err := s.queryList(ctx, fmt.Sprintf(`SELECT p.id, p.name, p.species, p.breed, p.sex, p.status, p.lost_since, CASE WHEN p.status='LOST' THEN p.lost_report END AS lost_report, p.photo_key, p.created_at, u.name AS owner_name, u.email AS owner_email,
 		pa.name AS partner_name, (SELECT count(*) FROM nfc_tags t WHERE t.pet_id=p.id AND t.status='ACTIVE') AS active_tags
 		FROM pets p JOIN users u ON u.id=p.owner_id LEFT JOIN partners pa ON pa.id=p.partner_id
 		WHERE %s ORDER BY p.created_at DESC LIMIT $%d OFFSET $%d`, w, len(args)-1, len(args)), args...)
