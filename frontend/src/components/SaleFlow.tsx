@@ -2,14 +2,14 @@
 // cadastrar o tutor → cadastrar o animal → ativar uma tag do estoque → o tutor define a senha.
 import { useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Check, Circle, Mail, Nfc, PawPrint, Plus, ShieldCheck, UserPlus, Users } from "lucide-react";
-import { api } from "../lib/api";
+import { Check, ChevronLeft, ChevronRight, Circle, KeyRound, Mail, Nfc, PawPrint, Plus, RefreshCw, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { ApiError, api } from "../lib/api";
 import { useFetch } from "../lib/hooks";
 import { d, label, phoneBR } from "../lib/format";
 import {
-  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, DataTable, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, StatusBadge, cx, useForm, useToast,
+  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, DataTable, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, RadioCards, StatusBadge, cx, useForm, useToast,
 } from "../ds";
-import { PetWizardForm } from "./PetForm";
+import { PetSaleFields, PetWizardForm, emptyPet, petToApi, type PetInput } from "./PetForm";
 
 export type SaleChannel = "admin" | "partner";
 
@@ -32,7 +32,7 @@ export function SaleCustomerList({ channel, title, description, extra }: { chann
   return (
     <>
       <PageHeader title={title} description={description}
-        actions={<Button icon={<UserPlus className="h-4 w-4" />} onClick={openNew}>{channel === "admin" ? "Nova venda" : "Novo cliente"}</Button>} />
+        actions={<Button icon={<UserPlus className="h-4 w-4" />} onClick={openNew}>Nova venda</Button>} />
       {extra}
       <DataTable<Customer>
         path={`${c.api}/customers`} reloadKey={key} searchPlaceholder="Buscar por nome ou e-mail" caption="Clientes" onRowClick={(r) => nav(`${c.app}/${r.id}`)}
@@ -46,36 +46,156 @@ export function SaleCustomerList({ channel, title, description, extra }: { chann
           { key: "created_at", label: "Cadastro", hideOnMobile: true, sortValue: (r) => r.created_at, render: (r) => <span className="text-fg-2">{d(r.created_at)}</span> },
         ]}
       />
-      <NewCustomerModal channel={channel} open={open} onClose={close}
-        onDone={(id) => { close(); setKey((k) => k + 1); toast.success("Cliente cadastrado", "Convite enviado por e-mail."); nav(`${c.app}/${id}`); }} />
+      <NewSaleWizard channel={channel} open={open} onClose={close} onDone={(id, msg) => { close(); setKey((k) => k + 1); toast.success("Venda concluída", msg); nav(`${c.app}/${id}`); }} />
     </>
   );
 }
 
-function NewCustomerModal({ channel, open, onClose, onDone }: { channel: SaleChannel; open: boolean; onClose: () => void; onDone: (id: string) => void }) {
-  const f = useForm({ name: "", email: "", phone: "", consent_declared: false });
-  const submit = () => f.submit(async () => {
-    const r = await api.post<{ id: string }>(`${CH[channel].api}/customers`, { ...f.values, phone: f.values.phone || null });
-    f.setValues({ name: "", email: "", phone: "", consent_declared: false });
-    onDone(r.id);
-  });
+// ---------------------------------------------------------------- Assistente de venda (admin e parceiro)
+// Ordem do balcão: animal → dono → acesso. Tudo é gravado de uma vez no final.
+
+const SALE_STEPS = ["Animal", "Dono", "Acesso"] as const;
+const WORDS = ["bola", "osso", "sol", "lua", "mar", "rio", "flor", "pata", "late", "miau", "nuvem", "trilha"];
+const strongPw = (pw: string) => pw.length >= 10 && /[0-9]/.test(pw) && /[A-Za-zÀ-ÿ]/.test(pw);
+function genPassword() {
+  const r = new Uint32Array(3);
+  crypto.getRandomValues(r);
+  return `${WORDS[r[0] % WORDS.length]}-${String(1000 + (r[1] % 9000))}-${WORDS[r[2] % WORDS.length]}`;
+}
+
+function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChannel; open: boolean; onClose: () => void; onDone: (id: string, msg: string) => void }) {
+  const [step, setStep] = useState(0);
+  const pet = useForm<PetInput>(emptyPet);
+  const f = useForm({ tag_code: "", name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reset = () => { setStep(0); pet.setValues(emptyPet); pet.setErrors({}); f.setValues({ tag_code: "", name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" }); f.setErrors({}); setError(null); };
+  const close = () => { reset(); onClose(); };
+
+  // validação de cada etapa antes de avançar
+  const check = (i: number) => {
+    const e: Record<string, string> = {};
+    if (i === 0) {
+      const pe: Record<string, string> = {};
+      if (!pet.values.name.trim()) pe.name = "informe o nome do animal";
+      if (!pet.values.contact_phone.trim()) pe.contact_phone = "informe o WhatsApp do tutor";
+      pet.setErrors(pe);
+      return Object.keys(pe).length === 0;
+    }
+    if (i === 1) {
+      if (f.values.name.trim().length < 2) e.name = "informe o nome do dono";
+      if (!/^\S+@\S+\.\S+$/.test(f.values.email.trim())) e.email = "informe um e-mail válido";
+      if (!f.values.consent_declared) e.consent_declared = "confirme a autorização do dono";
+    }
+    if (i === 2 && f.values.access === "PASSWORD" && !strongPw(f.values.password)) e.password = "mínimo de 10 caracteres, com letras e números";
+    f.setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+  const next = () => {
+    if (!check(step)) return;
+    if (step === 0 && !f.values.phone) f.set("phone", pet.values.contact_phone);
+    setStep((s) => s + 1);
+  };
+
+  const finish = async () => {
+    if (!check(2) || busy) return;
+    setBusy(true); setError(null);
+    try {
+      const v = f.values;
+      const r = await api.post<{ customer_id: string; tag_display_code: string }>(`${CH[channel].api}/sales`, {
+        pet: petToApi(pet.values),
+        customer: { name: v.name, email: v.email, phone: v.phone || null, consent_declared: v.consent_declared },
+        tag_code: v.tag_code.trim(), access: v.access, password: v.access === "PASSWORD" ? v.password : "",
+      });
+      const tag = r.tag_display_code ? `Tag ${r.tag_display_code} ativada. ` : "";
+      const msg = v.access === "PASSWORD" ? `${tag}${v.name.split(" ")[0]} já pode entrar com o e-mail e a senha.` : `${tag}Convite enviado para ${v.email}.`;
+      reset();
+      onDone(r.customer_id, msg);
+    } catch (e) {
+      if (e instanceof ApiError) {
+        const pe: Record<string, string> = {}, ce: Record<string, string> = {};
+        for (const [k, m] of Object.entries(e.fields ?? {})) {
+          if (k.startsWith("pet.")) pe[k.slice(4)] = m;
+          else ce[k.startsWith("customer.") ? k.slice(9) : k] = m;
+        }
+        pet.setErrors(pe); f.setErrors(ce);
+        if (Object.keys(pe).length || ce.tag_code) setStep(0);
+        else if (ce.name || ce.email || ce.phone || ce.consent_declared) setStep(1);
+        setError(e.message);
+      } else setError((e as Error).message);
+    } finally { setBusy(false); }
+  };
+
+  const v = f.values;
   return (
-    <Modal open={open} onClose={onClose} title="Cadastrar cliente" description={`O tutor recebe um e-mail para definir a própria senha e administrar tudo sem depender de ${CH[channel].seller}.`}
-      footer={<><Button variant="outline" onClick={onClose}>Cancelar</Button><Button loading={f.busy} onClick={submit}>Cadastrar e enviar convite</Button></>}>
-      <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
-        {f.error && <Alert tone="danger">{f.error}</Alert>}
-        <Input label="Nome do tutor" required autoComplete="off" data-autofocus {...f.bind("name")} />
-        <Input label="E-mail" type="email" required autoComplete="off" hint="É por ele que o tutor recebe o convite e entra no painel." {...f.bind("email")} />
-        <Input label="Celular" type="tel" optional {...f.bind("phone")} />
-        <Checkbox error={f.errors.consent_declared} checked={f.values.consent_declared} onChange={(e) => f.set("consent_declared", e.target.checked)}
-          label="O tutor autorizou este cadastro" description="E foi informado sobre os Termos de Uso e a Política de Privacidade." />
-      </form>
+    <Modal open={open} onClose={close} size="lg" title="Nova venda" description="Cadastre o animal, depois o dono, e escolha como ele vai acessar o painel."
+      footer={<>
+        {step > 0 ? <Button variant="outline" icon={<ChevronLeft className="h-4 w-4" />} onClick={() => setStep((s) => s - 1)}>Voltar</Button> : <Button variant="outline" onClick={close}>Cancelar</Button>}
+        {step < 2 ? <Button onClick={next}>Continuar<ChevronRight className="h-4 w-4" /></Button>
+          : <Button variant="secondary" loading={busy} icon={<Check className="h-4 w-4" />} onClick={finish}>Concluir venda</Button>}
+      </>}>
+      <ol className="mb-5 grid grid-cols-3 gap-2" aria-label="Etapas da venda">
+        {SALE_STEPS.map((t, i) => (
+          <li key={t} className={cx("flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-semibold",
+            i === step ? "border-transparent bg-navy text-white" : i < step ? "border-line bg-success-soft text-fg" : "border-line text-fg-3")} aria-current={i === step ? "step" : undefined}>
+            <span className={cx("flex h-5 w-5 items-center justify-center rounded-full text-[11px]", i === step ? "bg-peach text-navy" : i < step ? "bg-success text-white" : "bg-sunken")}>
+              {i < step ? <Check className="h-3 w-3" strokeWidth={3} /> : i + 1}
+            </span>{t}
+          </li>
+        ))}
+      </ol>
+      {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
+
+      {step === 0 && (
+        <div className="space-y-4">
+          <PetSaleFields f={pet} />
+          <Input label="Código da tag" optional placeholder="abcde-fghjk" autoComplete="off" autoCapitalize="none" className="font-mono tracking-wider"
+            hint={`A tag que você vai entregar, do ${CH[channel].stock}. Em branco, você ativa depois.`} {...f.bind("tag_code")} />
+        </div>
+      )}
+
+      {step === 1 && (
+        <div className="space-y-4">
+          <Input label="Nome do dono" required autoComplete="off" data-autofocus {...f.bind("name")} />
+          <Input label="E-mail" type="email" required autoComplete="off" hint="É o login dele no painel." {...f.bind("email")} />
+          <Input label="Celular" type="tel" optional {...f.bind("phone")} />
+          <Checkbox error={f.errors.consent_declared} checked={v.consent_declared} onChange={(e) => f.set("consent_declared", e.target.checked)}
+            label="O dono autorizou este cadastro" description="E foi informado sobre os Termos de Uso e a Política de Privacidade." />
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-4">
+          <RadioCards legend="Como o dono vai entrar no painel?" name="access" value={v.access} onChange={(x) => f.set("access", x)} options={[
+            { value: "INVITE", label: "Enviar e-mail", icon: <Mail className="h-4 w-4" />, description: "Ele recebe um link e cria a própria senha. O link vale 48 horas." },
+            { value: "PASSWORD", label: "Criar a senha agora", icon: <KeyRound className="h-4 w-4" />, description: "Vocês definem a senha juntos e ele já sai com o acesso." },
+          ]} />
+          {v.access === "PASSWORD" && (
+            <div className="space-y-2 rounded-xl border border-line bg-surface-2 p-4">
+              <div className="flex items-end gap-2">
+                <Input label="Senha do dono" required autoComplete="new-password" wrapperClassName="flex-1" className="font-mono" hint="Mínimo de 10 caracteres, com letras e números." {...f.bind("password")} />
+                <Button variant="outline" icon={<RefreshCw className="h-4 w-4" />} onClick={() => f.set("password", genPassword())} className="mb-[22px]">Gerar</Button>
+              </div>
+              <p className="text-[12.5px] text-fg-3">Mostre a senha para o dono anotar. Ela não é enviada por e-mail, e ele pode trocá-la depois em Perfil e segurança.</p>
+            </div>
+          )}
+          <div className="rounded-xl border border-line p-4 text-sm">
+            <p className="type-label text-fg-3">Resumo</p>
+            <ul className="mt-2 space-y-1.5 text-fg-2">
+              <li><b className="text-fg">{pet.values.name || "—"}</b> · {label("species", pet.values.species)}{pet.values.breed ? ` · ${pet.values.breed}` : ""}</li>
+              <li>Dono: <b className="text-fg">{v.name || "—"}</b> · {v.email || "—"}</li>
+              <li>{v.tag_code.trim() ? <>Tag <span className="font-mono text-fg">{v.tag_code.trim()}</span> será ativada</> : "Sem tag agora: ative depois, na página da venda"}</li>
+              <li>{v.access === "PASSWORD" ? "Acesso com a senha definida agora" : "Convite por e-mail para criar a senha"}</li>
+            </ul>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }
 
 type Detail = {
-  customer: { id: string; name: string; email: string; phone: string | null; email_verified: boolean };
+  customer: { id: string; name: string; email: string; phone: string | null; email_verified: boolean; has_logged_in: boolean };
   pets: { id: string; name: string; species: string; breed: string | null; active_codes: string | null }[];
   subscriptions: { status: string; plan_name: string; started_at: string | null; created_at: string }[];
 };
@@ -91,6 +211,7 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
   if (q.error) return <ErrorState message={q.error} onRetry={q.reload} />;
   if (!q.data) return <LoadingState variant="page" />;
   const { customer, pets, subscriptions } = q.data;
+  const accessed = customer.email_verified || customer.has_logged_in;
   const hasPet = pets.length > 0, hasTag = pets.some((p) => p.active_codes), subscribed = subscriptions.some((s) => s.status === "AUTHORIZED");
   const resend = async () => {
     setResending(true);
@@ -99,10 +220,10 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
     finally { setResending(false); }
   };
   const steps: { done: boolean; title: string; text: string; action?: ReactNode }[] = [
-    { done: true, title: "Cliente cadastrado", text: "Conta criada e convite enviado por e-mail." },
+    { done: true, title: "Cliente cadastrado", text: "Conta criada para o dono." },
     { done: hasPet, title: "Animal cadastrado", text: "Foto, contato e o que mostrar a quem encontrar.", action: !hasPet && <Button size="sm" onClick={() => setNewPet(true)}>Cadastrar</Button> },
     { done: hasTag, title: "Tag entregue e ativada", text: `Use uma tag do ${c.stock}.`, action: hasPet && !hasTag && <Button size="sm" variant="secondary" onClick={() => setActivate({ id: pets[0].id, name: pets[0].name })}>Ativar</Button> },
-    { done: customer.email_verified, title: "Tutor acessou o painel", text: "Ele define a senha pelo link do e-mail.", action: !customer.email_verified && <Button size="sm" variant="outline" loading={resending} icon={<Mail className="h-3.5 w-3.5" />} onClick={resend}>Reenviar</Button> },
+    { done: accessed, title: "Tutor acessou o painel", text: accessed ? "Já entrou com e-mail e senha." : "Pelo link do e-mail ou com a senha criada na venda.", action: !accessed && <Button size="sm" variant="outline" loading={resending} icon={<Mail className="h-3.5 w-3.5" />} onClick={resend}>Reenviar</Button> },
     { done: subscribed, title: "Assinatura ativa", text: "O tutor escolhe o plano e paga no Mercado Pago, pelo painel dele." },
   ];
   return (

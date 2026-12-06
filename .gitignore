@@ -9,3 +9,7 @@ data/
 .DS_Store
 coverage/
 *.tsbuildinfo
+node_modules/
+tools/video/raw/
+tools/video/audio/
+tools/video/**/chk-*/

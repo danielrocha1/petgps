@@ -6,6 +6,7 @@ package api
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -207,7 +208,8 @@ func (s *Server) partnerResendInvite(c *fiber.Ctx) error {
 // Sem coordenadas e sem informações médicas privadas.
 func (s *Server) customerSaleDetail(c *fiber.Ctx, id string) error {
 	ctx := c.UserContext()
-	users, err := s.queryList(ctx, `SELECT id, name, email, phone, created_at, email_verified_at IS NOT NULL AS email_verified FROM users WHERE id=$1`, id)
+	users, err := s.queryList(ctx, `SELECT id, name, email, phone, created_at, email_verified_at IS NOT NULL AS email_verified,
+		EXISTS (SELECT 1 FROM sessions WHERE user_id=users.id) AS has_logged_in FROM users WHERE id=$1`, id)
 	if err != nil {
 		return err
 	}
@@ -223,4 +225,133 @@ func (s *Server) customerSaleDetail(c *fiber.Ctx, id string) error {
 		return err
 	}
 	return c.JSON(fiber.Map{"customer": users[0], "pets": pets, "subscriptions": subs})
+}
+
+// prefixFields renomeia os campos de um erro de validação (ex.: "name" → "pet.name"),
+// para o assistente saber em qual etapa está o problema.
+func prefixFields(err error, prefix string) error {
+	var ae *APIError
+	if !errors.As(err, &ae) || ae.Fields == nil {
+		return err
+	}
+	f := make(map[string]string, len(ae.Fields))
+	for k, v := range ae.Fields {
+		f[prefix+k] = v
+	}
+	return &APIError{Status: ae.Status, Code: ae.Code, Message: ae.Message, Fields: f}
+}
+
+// adminCreateSale: venda direta completa numa única transação, na ordem do balcão:
+// animal → tutor → (tag) → acesso. O acesso é por convite (o tutor cria a senha pelo
+// e-mail) ou com a senha definida na hora, junto com o tutor. A senha nunca vai por e-mail.
+func (s *Server) adminCreateSale(c *fiber.Ctx) error { return s.createSale(c, nil, directSaleSender) }
+
+// partnerCreateSale: a mesma venda feita pela clínica, com tag do estoque dela;
+// o tutor fica vinculado ao parceiro (comissões e isolamento de dados).
+func (s *Server) partnerCreateSale(c *fiber.Ctx) error {
+	partnerID := pid(c)
+	var name string
+	if err := s.DB.QueryRow(c.UserContext(), `SELECT name FROM partners WHERE id=$1`, partnerID).Scan(&name); err != nil {
+		return err
+	}
+	return s.createSale(c, &partnerID, name)
+}
+
+func (s *Server) createSale(c *fiber.Ctx, partnerID *string, sender string) error {
+	var r struct {
+		Pet      petIn          `json:"pet"`
+		Customer newCustomerReq `json:"customer"`
+		TagCode  string         `json:"tag_code"`
+		Access   string         `json:"access"` // INVITE | PASSWORD
+		Password string         `json:"password"`
+	}
+	if err := bind(c, &r); err != nil {
+		return err
+	}
+	if err := r.Pet.validate(); err != nil {
+		return prefixFields(err, "pet.")
+	}
+	if err := r.Customer.validate(); err != nil {
+		return prefixFields(err, "customer.")
+	}
+	v := newV()
+	v.oneOf("access", r.Access, "INVITE", "PASSWORD")
+	if r.Access == "PASSWORD" {
+		if err := security.ValidatePassword(r.Password); err != nil {
+			v.add("password", err.Error())
+		}
+	}
+	if err := v.err(); err != nil {
+		return err
+	}
+
+	ctx := c.UserContext()
+	pw := r.Password
+	if r.Access == "INVITE" {
+		pw, _ = security.NewToken() // senha aleatória e desconhecida até o tutor usar o convite
+	}
+	hash, err := security.HashPassword(pw)
+	if err != nil {
+		return err
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	userID, err := s.createUserTx(ctx, tx, r.Customer.Name, r.Customer.Email, hash, r.Customer.Phone, "CUSTOMER", partnerID, c)
+	if err != nil {
+		return prefixFields(err, "customer.")
+	}
+	petID, err := s.insertPet(ctx, tx, userID, partnerID, r.Pet)
+	if err != nil {
+		return err
+	}
+	var display string
+	if strings.TrimSpace(r.TagCode) != "" {
+		t, err := s.lockTagByCode(ctx, tx, r.TagCode)
+		if err != nil {
+			return tagFieldErr(err)
+		}
+		switch {
+		case partnerID == nil && t.PartnerID != nil:
+			return &APIError{Status: 422, Code: "tag_partner_stock", Message: "esta tag está no estoque de um parceiro; use uma tag do estoque central",
+				Fields: map[string]string{"tag_code": "tag do estoque de um parceiro"}}
+		case partnerID != nil && (t.PartnerID == nil || *t.PartnerID != *partnerID):
+			return tagFieldErr(errTagUnavailable) // tag de outro estoque: não revela de quem é
+		}
+		if !activatable(t.Status) {
+			return tagFieldErr(errTagUnavailable)
+		}
+		if err := s.activateTag(ctx, tx, t, petID, userID, mustPrincipal(c).UserID, partnerID); err != nil {
+			return err
+		}
+		display = security.FormatPublicCode(t.Code)
+	}
+	if r.Access == "INVITE" {
+		err = s.sendInviteTx(ctx, tx, userID, r.Customer.Email, r.Customer.Name, sender, "customer_invite")
+	} else {
+		err = s.sendVerificationTx(ctx, tx, userID, r.Customer.Email, r.Customer.Name)
+	}
+	if err != nil {
+		return err
+	}
+	action := "admin.sale_created"
+	if partnerID != nil {
+		action = "partner.sale_created"
+	}
+	s.audit(c, tx, action, "user", userID, map[string]any{"pet_id": petID, "access": r.Access, "tag": display != ""})
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	return c.Status(201).JSON(fiber.Map{"customer_id": userID, "pet_id": petID, "tag_display_code": display})
+}
+
+func tagFieldErr(err error) error {
+	var ae *APIError
+	if errors.As(err, &ae) {
+		return &APIError{Status: ae.Status, Code: ae.Code, Message: "código de tag inválido ou tag indisponível",
+			Fields: map[string]string{"tag_code": "tag não encontrada ou já usada"}}
+	}
+	return err
 }

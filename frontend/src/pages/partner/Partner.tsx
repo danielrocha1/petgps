@@ -32,7 +32,7 @@ export function PartnerDashboard() {
       <PageHeader eyebrow="Painel do parceiro" title={x.partner_name} description="Vendas, ativações e estoque da sua unidade."
         actions={<>
           <Button variant="outline" icon={<Nfc className="h-4 w-4" />} onClick={() => nav("/parceiro/clientes")}>Ativar tag</Button>
-          <Button icon={<UserPlus className="h-4 w-4" />} onClick={() => nav("/parceiro/clientes?novo=1")}>Novo cliente</Button>
+          <Button icon={<UserPlus className="h-4 w-4" />} onClick={() => nav("/parceiro/clientes?novo=1")}>Nova venda</Button>
         </>} />
 
       <section aria-label="Resultados" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

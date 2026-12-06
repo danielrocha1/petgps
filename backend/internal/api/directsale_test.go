@@ -69,3 +69,75 @@ func TestAdminDirectSale(t *testing.T) {
 	tutor, _ := e.customer()
 	expect(t, tutor.do("POST", "/api/admin/customers", map[string]any{"name": "X", "email": uniqueEmail("x"), "consent_declared": true}), 403)
 }
+
+func TestAdminSaleWizard(t *testing.T) {
+	e := newEnv(t)
+	adm := e.admin()
+	_, code, _ := e.newTag(nil)
+	pet := map[string]any{"name": "Thor", "species": "DOG", "sex": "MALE", "profile": map[string]any{"contact_phone": "(21) 98888-1111", "show_whatsapp": true}}
+
+	// erros vêm com o prefixo da etapa
+	r := adm.do("POST", "/api/admin/sales", map[string]any{"pet": map[string]any{"name": ""}, "customer": map[string]any{}, "access": "INVITE"})
+	expect(t, r, 422)
+	if _, ok := r.JSON["error"].(map[string]any)["fields"].(map[string]any)["pet.name"]; !ok {
+		t.Fatalf("esperava erro em pet.name: %v", r.JSON)
+	}
+	// senha fraca na hora
+	cust := map[string]any{"name": "Ana Lima", "email": uniqueEmail("wz"), "consent_declared": true}
+	expect(t, adm.do("POST", "/api/admin/sales", map[string]any{"pet": pet, "customer": cust, "access": "PASSWORD", "password": "123"}), 422)
+
+	// tag inválida desfaz tudo (nada fica gravado)
+	email := cust["email"].(string)
+	r = adm.do("POST", "/api/admin/sales", map[string]any{"pet": pet, "customer": cust, "tag_code": "zzzzz-zzzzz", "access": "INVITE"})
+	expect(t, r, 422)
+	if n := e.count(`SELECT count(*) FROM users WHERE email=$1`, email); n != 0 {
+		t.Fatal("venda com tag inválida não deveria criar o tutor")
+	}
+
+	// senha na hora: o tutor já consegue entrar, e nada de convite
+	r = adm.do("POST", "/api/admin/sales", map[string]any{"pet": pet, "customer": cust, "tag_code": code, "access": "PASSWORD", "password": "senha-balcao-2026"})
+	expect(t, r, 201)
+	uid := r.str("customer_id")
+	if r.str("tag_display_code") == "" {
+		t.Fatal("tag não foi ativada")
+	}
+	if n := e.count(`SELECT count(*) FROM notification_logs WHERE user_id=$1 AND template='customer_invite'`, uid); n != 0 {
+		t.Fatal("modo senha não deve enviar convite")
+	}
+	expect(t, e.client().do("POST", "/api/auth/login", map[string]any{"email": email, "password": "senha-balcao-2026"}), 200)
+
+	// convite: sem tag, e-mail de definição de senha enviado
+	cust2 := map[string]any{"name": "Bruno Reis", "email": uniqueEmail("wz2"), "consent_declared": true}
+	r = adm.do("POST", "/api/admin/sales", map[string]any{"pet": pet, "customer": cust2, "access": "INVITE"})
+	expect(t, r, 201)
+	if n := e.count(`SELECT count(*) FROM notification_logs WHERE user_id=$1 AND template='customer_invite'`, r.str("customer_id")); n != 1 {
+		t.Fatal("convite não enviado")
+	}
+}
+
+func TestPartnerSaleWizard(t *testing.T) {
+	e := newEnv(t)
+	pa, paID := e.partner("Clínica W", refCode())
+	_, pbID := e.partner("Clínica Z", refCode())
+	_, mine, _ := e.newTag(&paID)
+	_, other, _ := e.newTag(&pbID)
+	_, central, _ := e.newTag(nil)
+	pet := map[string]any{"name": "Mel", "species": "DOG", "sex": "FEMALE", "profile": map[string]any{"contact_phone": "(21) 98888-2222", "show_whatsapp": true}}
+	cust := func() map[string]any { return map[string]any{"name": "Carla Dias", "email": uniqueEmail("pw"), "consent_declared": true} }
+
+	// só tags do próprio estoque
+	expect(t, pa.do("POST", "/api/partner/sales", map[string]any{"pet": pet, "customer": cust(), "tag_code": other, "access": "INVITE"}), 422)
+	expect(t, pa.do("POST", "/api/partner/sales", map[string]any{"pet": pet, "customer": cust(), "tag_code": central, "access": "INVITE"}), 422)
+
+	r := pa.do("POST", "/api/partner/sales", map[string]any{"pet": pet, "customer": cust(), "tag_code": mine, "access": "INVITE"})
+	expect(t, r, 201)
+	uid := r.str("customer_id")
+	if n := e.count(`SELECT count(*) FROM users WHERE id=$1 AND origin_partner_id=$2`, uid, paID); n != 1 {
+		t.Fatal("cliente deveria ficar vinculado à clínica")
+	}
+	expect(t, pa.do("GET", "/api/partner/customers/"+uid, nil), 200)
+
+	// tutor comum não vende
+	tutor, _ := e.customer()
+	expect(t, tutor.do("POST", "/api/partner/sales", map[string]any{"pet": pet, "customer": cust(), "access": "INVITE"}), 403)
+}

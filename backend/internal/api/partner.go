@@ -146,11 +146,15 @@ func (s *Server) partnerCreateCustomer(c *fiber.Ctx) error {
 
 // sendInvite envia link para o usuário definir a própria senha (48h).
 func (s *Server) sendInvite(ctx context.Context, userID, email, name, partnerName, template string) error {
-	tok, err := s.issueUserToken(ctx, s.DB, userID, "PASSWORD_RESET", 48*time.Hour)
+	return s.sendInviteTx(ctx, s.DB, userID, email, name, partnerName, template)
+}
+
+func (s *Server) sendInviteTx(ctx context.Context, db execer, userID, email, name, partnerName, template string) error {
+	tok, err := s.issueUserToken(ctx, db, userID, "PASSWORD_RESET", 48*time.Hour)
 	if err != nil {
 		return err
 	}
-	_, err = notify.Enqueue(ctx, s.DB, notify.Notification{UserID: &userID, Channel: notify.Email, Template: template, Recipient: email,
+	_, err = notify.Enqueue(ctx, db, notify.Notification{UserID: &userID, Channel: notify.Email, Template: template, Recipient: email,
 		Payload:   map[string]any{"name": name, "partner_name": partnerName, "link": s.Cfg.PublicBaseURL + "/redefinir-senha?token=" + tok + "&convite=1"},
 		DedupeKey: template + ":" + tok[:16]})
 	return err

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PETGPS · Flyer A6 (arte com foto)</title>
+<style>
+  @font-face { font-family: "Inter"; src: url("../frontend/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; }
+  @page { size: 105mm 148mm; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #888; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* A arte é 2:3 e o A6 é 1:1,41: ela ocupa a largura toda e perde ~2 mm em cima e ~7 mm embaixo (só fundo e onda). */
+  .page { width: 105mm; height: 148mm; position: relative; overflow: hidden; margin: 0 auto; background: #14233C; }
+  @media print { html, body { background: none; } }
+  .art { position: absolute; left: 0; width: 105mm; height: 157.5mm; top: calc(-20 / 1536 * 157.5mm); }
+  .art img.base { width: 100%; height: 100%; display: block; }
+  /* Faixa de baixo refeita em HTML (a da arte tinha o QR Code falso sobreposto à barra). Começa logo abaixo dos 3 benefícios. */
+  .bottom { position: absolute; left: 0; right: 0; top: 114.6mm; bottom: 0; font-family: "Inter", "Segoe UI", sans-serif;
+    background: linear-gradient(180deg, rgba(13,26,52,0) 0, rgba(13,26,52,.75) 2.6mm, #0d1a34 5mm, #0b1730 100%); }
+  .bar { position: absolute; left: 7mm; right: 7mm; top: 5mm; height: 20.5mm; border-radius: 10.25mm;
+    background: linear-gradient(90deg, #F7913D, #FFA552); box-shadow: 0 1.2mm 3mm rgba(0,0,0,.35);
+    display: flex; align-items: center; padding: 0 2mm 0 2.4mm; gap: 2.6mm; }
+  .wa-ic { flex: none; width: 16.5mm; height: 16.5mm; display: block; filter: drop-shadow(0 .5mm 1mm rgba(0,0,0,.22)); }
+  .wa-ic svg { width: 100%; height: 100%; display: block; }
+  .txt { flex: 1; min-width: 0; color: #14233C; }
+  .txt .k { font-size: 6.2pt; font-weight: 800; letter-spacing: .06em; }
+  .txt .n { font-size: 13.6pt; font-weight: 900; letter-spacing: -.01em; margin-top: .8mm; white-space: nowrap; }
+  .qrcard { flex: none; margin-right: 5mm; width: 18.2mm; height: 18.2mm; border-radius: 3mm; background: #fff; padding: 1.3mm 1.3mm .9mm;
+    display: flex; flex-direction: column; align-items: center; }
+  .qrcard img { width: 13.6mm; height: 13.6mm; display: block; }
+  .qrcard span { margin-top: .7mm; font-size: 3.7pt; font-weight: 800; letter-spacing: .05em; color: #14233C; white-space: nowrap; }
+  .foot { position: absolute; left: 0; right: 0; bottom: 4mm; display: flex; align-items: center; justify-content: center; gap: 2.4mm;
+    color: #fff; font-size: 6.2pt; font-weight: 600; letter-spacing: .28em; white-space: nowrap; }
+  .foot b { color: #FFA552; font-weight: 800; }
+  .wave { position: absolute; left: 0; right: 0; bottom: 0; height: 2.6mm; }
+</style>
+</head>
+<body>
+<section class="page">
+  <div class="art">
+    <img class="base" src="arte-flyer.webp" alt="">
+  </div>
+  <div class="bottom">
+    <div class="bar">
+      <span class="wa-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11.6" fill="#25D366"/><path fill="#fff" d="M12 5.2a6.8 6.8 0 0 0-5.85 10.27L5.2 18.8l3.4-.9A6.8 6.8 0 1 0 12 5.2Zm3.6 9.66c-.15.42-.88.8-1.23.83-.32.04-.72.05-1.16-.07-.27-.08-.61-.2-1.05-.39-1.85-.8-3.06-2.66-3.15-2.79-.09-.12-.75-1-.75-1.9 0-.9.47-1.35.64-1.53.17-.18.37-.23.49-.23h.35c.11 0 .27-.04.42.32l.58 1.4c.05.1.08.22.02.35l-.2.32-.3.33c-.1.1-.2.21-.09.41.12.2.52.86 1.12 1.39.77.69 1.42.9 1.62 1 .2.1.32.08.44-.05l.6-.73c.13-.17.25-.14.42-.08l1.36.64c.2.1.33.15.38.23.05.09.05.48-.1.9Z"/></svg></span>
+      <div class="txt"><p class="k">CHAME NO WHATSAPP</p><p class="n">(21) 98862-8452</p></div>
+      <div class="qrcard"><img src="qr-whatsapp-curto.svg" alt="QR Code do WhatsApp (21) 98862-8452"><span>APONTE A CÂMERA</span></div>
+    </div>
+    <p class="foot"><svg width="11" height="11" viewBox="0 0 24 24" fill="#fff"><ellipse cx="12" cy="16" rx="5.2" ry="4.4"/><ellipse cx="5.4" cy="10" rx="2.2" ry="2.8"/><ellipse cx="9.6" cy="5.6" rx="2.2" ry="2.8"/><ellipse cx="14.4" cy="5.6" rx="2.2" ry="2.8"/><ellipse cx="18.6" cy="10" rx="2.2" ry="2.8"/></svg>PETGPS <b>•</b> CUIDANDO DE QUEM VOCÊ AMA</p>
+    <svg class="wave" viewBox="0 0 400 10" preserveAspectRatio="none"><path d="M0 6 C 80 0, 160 10, 240 5 S 360 1, 400 4 L 400 10 L 0 10 Z" fill="#F7913D"/></svg>
+  </div>
+</section>
+</body>
+</html>

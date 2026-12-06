@@ -180,9 +180,18 @@ func (s *Server) createUser(ctx context.Context, name, email, hash string, phone
 		return "", err
 	}
 	defer tx.Rollback(ctx)
+	id, err := s.createUserTx(ctx, tx, name, email, hash, phone, role, partnerID, c)
+	if err != nil {
+		return "", err
+	}
+	return id, tx.Commit(ctx)
+}
+
+// createUserTx grava usuário + consentimentos + preferências dentro de uma transação já aberta.
+func (s *Server) createUserTx(ctx context.Context, tx pgx.Tx, name, email, hash string, phone *string, role string, partnerID *string, c *fiber.Ctx) (string, error) {
 	ver := s.policyVersion(ctx, "terms")
 	var id string
-	err = tx.QueryRow(ctx, `INSERT INTO users(name, email, password_hash, phone, role, origin_partner_id, terms_accepted_at, terms_version)
+	err := tx.QueryRow(ctx, `INSERT INTO users(name, email, password_hash, phone, role, origin_partner_id, terms_accepted_at, terms_version)
 		VALUES ($1,$2,$3,$4,$5,$6,now(),$7) RETURNING id`, name, email, hash, phone, role, partnerID, ver).Scan(&id)
 	if isUniqueViolation(err, "users_email_key") {
 		return "", &APIError{Status: 409, Code: "email_taken", Message: "este e-mail já está cadastrado", Fields: map[string]string{"email": "já cadastrado"}}
@@ -200,7 +209,7 @@ func (s *Server) createUser(ctx context.Context, name, email, hash string, phone
 	if _, err := tx.Exec(ctx, `INSERT INTO notification_preferences(user_id) VALUES ($1)`, id); err != nil {
 		return "", err
 	}
-	return id, tx.Commit(ctx)
+	return id, nil
 }
 
 func (s *Server) policyVersion(ctx context.Context, key string) string {
@@ -219,11 +228,15 @@ func (s *Server) issueUserToken(ctx context.Context, db execer, userID, purpose 
 }
 
 func (s *Server) sendVerification(ctx context.Context, userID, email, name string) error {
-	tok, err := s.issueUserToken(ctx, s.DB, userID, "EMAIL_VERIFY", 48*time.Hour)
+	return s.sendVerificationTx(ctx, s.DB, userID, email, name)
+}
+
+func (s *Server) sendVerificationTx(ctx context.Context, db execer, userID, email, name string) error {
+	tok, err := s.issueUserToken(ctx, db, userID, "EMAIL_VERIFY", 48*time.Hour)
 	if err != nil {
 		return err
 	}
-	_, err = notify.Enqueue(ctx, s.DB, notify.Notification{
+	_, err = notify.Enqueue(ctx, db, notify.Notification{
 		UserID: &userID, Channel: notify.Email, Template: "email_verify", Recipient: email,
 		Payload:   map[string]any{"name": name, "link": s.Cfg.PublicBaseURL + "/verificar-email?token=" + tok},
 		DedupeKey: "email_verify:" + tok[:16],

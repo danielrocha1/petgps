@@ -1,0 +1,21 @@
+{
+  "intro": "Neste vídeo, uma venda direta do começo ao fim, feita pelo painel administrativo da PETGPS.",
+  "v_site": "Primeiro, uma mudança importante: o site não tem mais cadastro pelo cliente. A tag é vendida pela equipe PETGPS ou por uma clínica parceira, e é quem vende que cria a conta.",
+  "v_login": "Imagine que você está numa clínica e uma pessoa se interessa pela tag. Você entra no painel administrativo.",
+  "v_estoque": "As tags da venda direta saem do estoque central, o lote que não foi enviado a nenhum parceiro. É uma dessas tags que você vai entregar na mão do cliente.",
+  "v_menu": "No menu, em Venda direta, ficam todos os clientes atendidos pela equipe PETGPS. O quadro azul resume o caminho: cliente, animal e tag.",
+  "v_nova": "Clicamos em Nova venda e preenchemos o nome, o e-mail e o celular da cliente. O e-mail é importante: é por ele que ela recebe o acesso. Marcamos que ela autorizou o cadastro.",
+  "v_criada": "A conta foi criada e o convite já saiu por e-mail. À direita, o andamento da venda mostra o que já foi feito e o que falta.",
+  "v_animal": "Agora, o animal. Nome, espécie, sexo, raça e o WhatsApp que vai aparecer para quem encontrar o pet. Foto e saúde, a cliente completa depois, no painel dela.",
+  "v_tag": "Com a tag em mãos, clicamos em Ativar tag e digitamos o código impresso nela. Só são aceitas tags do estoque central.",
+  "v_entrega": "Pronto. A identificação está ativa e já vinculada ao Bidu. Agora é só entregar a tag para colocar na coleira.",
+  "c_cap": "Agora, do lado da cliente.",
+  "c_email": "Ela recebe este e-mail. O botão leva a uma página segura para criar a senha. O link vale por quarenta e oito horas, e você pode reenviar pelo painel, se precisar.",
+  "c_senha": "Ela escolhe a senha, e a conta está pronta.",
+  "c_login": "Agora ela entra com o e-mail e a senha que acabou de criar.",
+  "c_painel": "No painel, o Bidu já aparece protegido, com a tag ativa. Falta só um passo: escolher o plano.",
+  "c_plano": "Em Assinatura, ela escolhe o plano e paga pelo Mercado Pago. A proteção só fica ativa quando o Mercado Pago confirma o pagamento. Neste ambiente de demonstração, o Mercado Pago não está conectado.",
+  "d_admin": "De volta ao painel administrativo, a venda mostra quatro das cinco etapas concluídas. Quando o pagamento for confirmado, a última etapa também fica verde.",
+  "d_lista": "E a lista de Venda direta mostra todos os seus clientes, quem já criou a senha e quem já assinou.",
+  "d_fim": "Essa é a venda direta pela PETGPS: você cadastra, ativa e entrega, e o cliente cuida do resto pelo celular."
+}

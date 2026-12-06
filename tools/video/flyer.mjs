@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const [html, pdf, png] = process.argv.slice(2);
+const b = await chromium.launch({ channel: "msedge", headless: true });
+const p = await b.newPage({ deviceScaleFactor: 3, viewport: { width: 420, height: 1200 } });
+await p.goto("file:///" + html);
+await p.evaluate(() => document.fonts.ready);
+await p.pdf({ path: pdf, width: "105mm", height: "148mm", printBackground: true });
+const pages = p.locator(".page");
+for (let i = 0; i < await pages.count(); i++) await pages.nth(i).screenshot({ path: png.replace(".png", `-${i + 1}.png`) });
+await b.close();
+console.log("ok");

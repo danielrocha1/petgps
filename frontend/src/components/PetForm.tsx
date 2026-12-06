@@ -257,6 +257,21 @@ export function PetWizard({ initialTag, onFinish, conclusion }: {
   );
 }
 
+// ---------------------------------------------------------------- Campos da venda no balcão (assistente de venda)
+
+/** Dados mínimos do animal para a venda: o tutor completa o resto pelo painel. */
+export function PetSaleFields({ f }: { f: F }) {
+  return (
+    <div className="space-y-4">
+      <BasicFields f={f} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Raça" optional {...b(f, "breed")} />
+        <Input label="Telefone de contato (WhatsApp)" type="tel" required hint="Do tutor, para o botão de WhatsApp da tag" {...b(f, "contact_phone")} />
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- Formulário compacto (parceiro no balcão)
 
 export function PetWizardForm({ onSubmit, submitLabel = "Salvar", compact }: { onSubmit: (body: ReturnType<typeof petToApi>) => Promise<void>; submitLabel?: string; compact?: boolean }) {
