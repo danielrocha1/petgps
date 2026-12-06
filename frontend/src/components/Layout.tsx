@@ -109,7 +109,7 @@ export function PanelLayout({ area, home, groups, bottomNav, search, loadAlerts,
 
       {/* Navegação inferior (tutor) */}
       {bottomNav && (
-        <nav aria-label="Atalhos" className="fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" style={{ gridTemplateColumns: `repeat(${bottomNav.length}, 1fr)` }}>
+        <nav aria-label="Atalhos" className="fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden" style={{ gridTemplateColumns: `repeat(${bottomNav.length}, 1fr)` }}>
           {bottomNav.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.end} className={({ isActive }) => cx("flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors", isActive ? "text-secondary dark:text-peach" : "text-fg-3")}>
               {({ isActive }) => (<><span className={cx("flex h-7 w-12 items-center justify-center rounded-full transition-colors", isActive && "bg-accent-soft")}><i.icon className="h-5 w-5" /></span>{i.label}</>)}
@@ -135,7 +135,7 @@ function Header({ crumbs, search, loadAlerts, profilePath, onMenu, theme, toggle
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg px-4 sm:px-6 lg:px-8">
       <IconButton label="Abrir menu" onClick={onMenu} className="-ml-2 lg:hidden"><MenuIcon className="h-5 w-5" /></IconButton>
       <Link to={crumbs[0].to ?? "/"} className="lg:hidden" aria-label="Início"><Logo compact /></Link>
       <div className="hidden min-w-0 flex-1 lg:block"><Breadcrumb items={crumbs} /></div>

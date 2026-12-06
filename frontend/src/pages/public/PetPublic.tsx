@@ -106,7 +106,7 @@ export default function PetPublic() {
         </div>
         <div className="absolute inset-0 bg-gradient-to-t from-navy via-navy/25 to-transparent" />
         <div className="absolute inset-x-4 top-4 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/92 py-1 pl-1.5 pr-3 text-[12px] font-semibold text-navy shadow-sm backdrop-blur"><ShieldCheck className="h-4 w-4 text-coral" />Identificação PETGPS</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/92 py-1 pl-1.5 pr-3 text-[12px] font-semibold text-navy shadow-sm"><ShieldCheck className="h-4 w-4 text-coral" />Identificação PETGPS</span>
           {lost && <span className="rounded-full bg-[var(--danger)] px-3 py-1 text-[12px] font-bold uppercase tracking-wide text-white shadow">Animal perdido</span>}
         </div>
         <div className="absolute inset-x-5 bottom-10 text-white">

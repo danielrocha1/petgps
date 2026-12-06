@@ -4,6 +4,7 @@ import {
   Activity, AlertTriangle, BellRing, Camera, CheckCircle2, ChevronRight, ExternalLink, Heart, MapPin, Nfc, PawPrint, Plus, ShieldAlert, ShieldCheck, Trash2,
 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
+import { shrinkPhoto } from "../../lib/image";
 import { useFetch } from "../../lib/hooks";
 import { ago, dt, g, label, petStatusLabel } from "../../lib/format";
 import { useAuth } from "../../lib/auth";
@@ -19,7 +20,7 @@ type Overview = { pets: number; active_tags: number; scans_30d: number; location
 function PetPhoto({ src, name, className }: { src: string | null; name: string; className?: string }) {
   return (
     <span className={cx("flex items-center justify-center overflow-hidden bg-accent-soft", className)}>
-      {src ? <img src={src} alt={`Foto de ${name}`} loading="lazy" className="h-full w-full object-cover object-[center_28%]" /> : <PawPrint className="h-1/3 w-1/3 text-on-accent-soft" aria-hidden />}
+      {src ? <img src={src} alt={`Foto de ${name}`} loading="lazy" decoding="async" className="h-full w-full object-cover object-[center_28%]" /> : <PawPrint className="h-1/3 w-1/3 text-on-accent-soft" aria-hidden />}
     </span>
   );
 }
@@ -130,7 +131,7 @@ function PetGrid({ pets }: { pets: PetRow[] }) {
           <Link to={`/app/animais/${p.id}`} className="group block overflow-hidden rounded-2xl border border-line bg-surface shadow-xs transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md">
             <div className="relative">
               <PetPhoto src={p.photo_url} name={p.name} className="aspect-[16/10] w-full" />
-              <span className="absolute left-3 top-3">{p.status === "LOST" ? <Badge tone="danger" icon={<AlertTriangle />}>{g(p.sex, "Perdido")}</Badge> : p.active_tags > 0 ? <Badge tone="success" icon={<ShieldCheck />} className="bg-surface/90 backdrop-blur">{g(p.sex, "Protegido")}</Badge> : <Badge tone="warning" className="bg-surface/90 backdrop-blur">Sem tag ativa</Badge>}</span>
+              <span className="absolute left-3 top-3">{p.status === "LOST" ? <Badge tone="danger" icon={<AlertTriangle />}>{g(p.sex, "Perdido")}</Badge> : p.active_tags > 0 ? <Badge tone="success" icon={<ShieldCheck />} className="bg-surface/90">{g(p.sex, "Protegido")}</Badge> : <Badge tone="warning" className="bg-surface/90">Sem tag ativa</Badge>}</span>
             </div>
             <div className="flex items-center justify-between gap-3 p-4">
               <span className="min-w-0"><span className="block truncate type-h3 text-fg">{p.name}</span><span className="text-[13px] text-fg-3">{label("species", p.species)}{p.breed ? ` · ${p.breed}` : ""} · última leitura {ago(p.last_scan_at)}</span></span>
@@ -166,7 +167,7 @@ export function PetNew() {
             const r = await api.post<{ id: string; name: string }>("/customer/pets", body);
             let photoErr: string | null = null, tagCode: string | null = null, tagErr: string | null = null;
             if (photo) {
-              try { const fd = new FormData(); fd.append("photo", photo); await api.upload(`/customer/pets/${r.id}/photo`, fd); }
+              try { const fd = new FormData(); fd.append("photo", await shrinkPhoto(photo)); await api.upload(`/customer/pets/${r.id}/photo`, fd); }
               catch (e) { photoErr = (e as Error).message; }
             }
             if (tag) {
@@ -216,7 +217,7 @@ export function PetDetail() {
 
   const upload = async (f: File) => {
     setUploading(true);
-    try { const fd = new FormData(); fd.append("photo", f); await api.upload(`/customer/pets/${id}/photo`, fd); toast.success("Foto atualizada"); await pet.reload(); }
+    try { const fd = new FormData(); fd.append("photo", await shrinkPhoto(f)); await api.upload(`/customer/pets/${id}/photo`, fd); toast.success("Foto atualizada"); await pet.reload(); }
     catch (e) { toast.error("Não foi possível enviar a foto", (e as Error).message); }
     finally { setUploading(false); }
   };

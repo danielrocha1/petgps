@@ -302,7 +302,7 @@ export function PetEditForm({ initial, onSubmit }: { initial: PetInput; onSubmit
       <FormSection title="Características" description="Ajudam quem encontrar a confirmar que é o seu pet."><TraitsFields f={f} /></FormSection>
       <FormSection title="Página pública" description="Contato e informações exibidas a quem ler a tag."><ImportantFields f={f} /></FormSection>
       <FormSection title="Observações privadas" description="Visíveis apenas para você."><Textarea label="Observações" optional {...b(f, "notes")} /></FormSection>
-      <div className="flex justify-end border-t border-line pt-4 lg:sticky lg:bottom-4 lg:z-10 lg:rounded-xl lg:border lg:bg-surface/95 lg:p-3 lg:shadow-md lg:backdrop-blur">
+      <div className="flex justify-end border-t border-line pt-4 lg:sticky lg:bottom-4 lg:z-10 lg:rounded-xl lg:border lg:bg-surface lg:p-3 lg:shadow-md">
         <Button type="submit" loading={f.busy}>Salvar alterações</Button>
       </div>
     </form>

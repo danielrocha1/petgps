@@ -104,7 +104,7 @@ export function Avatar({ name, src, size = 36, square }: { name?: string | null;
   return (
     <span className={cx("inline-flex shrink-0 items-center justify-center overflow-hidden bg-accent-soft font-semibold text-on-accent-soft", square ? "rounded-xl" : "rounded-full")}
       style={{ width: size, height: size, fontSize: Math.max(11, size * 0.36) }}>
-      {src ? <img src={src} alt="" className="h-full w-full object-cover" loading="lazy" /> : <span aria-hidden>{initials}</span>}
+      {src ? <img src={src} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" /> : <span aria-hidden>{initials}</span>}
     </span>
   );
 }
