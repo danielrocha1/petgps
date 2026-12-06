@@ -13,3 +13,8 @@ node_modules/
 tools/video/raw/
 tools/video/audio/
 tools/video/**/chk-*/
+tools/video/filme/audio/
+tools/video/filme/check/
+tools/video/filme/shots/*.png
+tools/video/filme/*.mp4
+tools/video/filme/petgps-filme.html
