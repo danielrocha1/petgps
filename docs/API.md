@@ -70,7 +70,7 @@ Listagens: `?page=1&limit=25&q=texto` → `{items, total, limit, offset}`.
 | POST | `/admin/sales` `{pet, customer, tag_code?, access: INVITE\|PASSWORD, password?}` — venda completa numa transação (animal → dono → tag → acesso); erros de campo vêm com prefixo `pet.` / `customer.` | admin.users + admin.tags |
 | POST | `/admin/tags/activate` `{code, pet_id}` — só tags do estoque central (sem parceiro) | admin.tags |
 | GET | `/admin/pets` | admin.pets |
-| GET | `/admin/tags` · POST `/admin/tags/batch` · POST `/admin/tags/import` (CSV) · POST `/admin/tags/assign` · POST `/admin/tags/:id/status` · GET `/admin/tags/:id/qr.png` · GET `/admin/batches` · GET `/admin/batches/:id/labels.csv` | admin.tags |
+| GET | `/admin/tags` · POST `/admin/tags/batch` · POST `/admin/tags/import` (CSV) · POST `/admin/tags/assign` · POST `/admin/tags/:id/status` · GET `/admin/tags/:id/qr.png` · GET `/admin/batches` · GET `/admin/batches/:id/labels.csv` · GET `/admin/batches/:id/qrcodes.zip` (um PNG de QR por tag com o código embaixo + etiquetas.csv) | admin.tags |
 | GET | `/admin/scans` · `/admin/scans/heatmap` (agregado ~1 km) | admin.scans |
 | GET/POST | `/admin/plans` · PUT `/admin/plans/:id` · POST `/admin/plans/:id/sync` (POST /preapproval_plan) | admin.plans |
 | GET | `/admin/subscriptions` · POST `/admin/subscriptions/:id/refresh` | admin.subscriptions |

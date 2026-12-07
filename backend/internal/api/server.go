@@ -211,6 +211,7 @@ func (s *Server) routes() {
 	ad.Get("/tags/:id/qr.png", s.requirePerm("admin.tags"), s.adminTagQR)
 	ad.Get("/batches", s.requirePerm("admin.tags"), s.adminBatches)
 	ad.Get("/batches/:id/labels.csv", s.requirePerm("admin.tags"), s.adminBatchLabels)
+	ad.Get("/batches/:id/qrcodes.zip", s.requirePerm("admin.tags"), s.adminBatchQRCodes)
 	ad.Get("/scans", s.requirePerm("admin.scans"), s.adminScans)
 	ad.Get("/scans/heatmap", s.requirePerm("admin.scans"), s.adminScanGrid)
 	ad.Get("/plans", s.requirePerm("admin.plans"), s.adminPlans)

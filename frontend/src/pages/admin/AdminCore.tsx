@@ -119,18 +119,21 @@ export function AdminTags() {
         </>} />
 
       <Card padded={false} className="mb-6">
-        <div className="p-5 pb-3 sm:p-6 sm:pb-3"><CardHeader className="mb-0" title="Lotes" description="O CSV de etiquetas traz série, código, URL para gravar no NFC, URL do QR Code e o PIN de ativação." /></div>
+        <div className="p-5 pb-3 sm:p-6 sm:pb-3"><CardHeader className="mb-0" title="Lotes" description="QR Codes: ZIP com uma imagem por tag (QR do link + código embaixo) para a gráfica. Etiquetas: CSV com série, código, URLs de NFC e QR e o PIN de ativação." /></div>
         {!batches.data ? <div className="p-6"><LoadingState rows={2} /></div> : batches.data.items.length === 0 ? (
           <EmptyState compact icon={<Boxes className="h-5 w-5" />} title="Nenhum lote criado" action={<Button size="sm" onClick={() => setModal("batch")}>Gerar primeiro lote</Button>} />
         ) : (
           <ul className="grid gap-px border-t border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
             {batches.data.items.slice(0, 6).map((b) => (
-              <li key={b.id} className="flex items-center justify-between gap-3 bg-surface p-4">
+              <li key={b.id} className="flex flex-col gap-3 bg-surface p-4">
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold text-fg">{b.label}</span>
                   <span className="text-[12.5px] text-fg-3">{b.quantity} tags · {b.active} ativas · {b.partner_name ?? "Central"} · {d(b.created_at)}</span>
                 </span>
-                <a href={`/api/admin/batches/${b.id}/labels.csv`} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><Download className="h-3.5 w-3.5" /> Etiquetas</a>
+                <span className="flex gap-1.5">
+                  <a href={`/api/admin/batches/${b.id}/qrcodes.zip`} title="ZIP com um PNG de QR Code por tag (link + código) e o CSV de etiquetas" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><QrCode className="h-3.5 w-3.5" /> QR Codes</a>
+                  <a href={`/api/admin/batches/${b.id}/labels.csv`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><Download className="h-3.5 w-3.5" /> Etiquetas</a>
+                </span>
               </li>
             ))}
           </ul>
@@ -158,7 +161,7 @@ export function AdminTags() {
           { label: "Alterar situação…", icon: <Ban />, onSelect: () => setStatusFor(r) },
         ]}
       />
-      <BatchModal open={modal === "batch"} partners={partnerOpts} onClose={close} onDone={(n) => done(`${n} tags geradas`)} />
+      <BatchModal open={modal === "batch"} partners={partnerOpts} onClose={close} onDone={(n) => done(`${n} tags geradas · baixando os QR Codes`)} />
       <ImportModal open={modal === "import"} partners={partnerOpts} onClose={close} onDone={(n) => done(`${n} tags importadas`)} />
       <AssignModal open={modal === "assign"} ids={assignIds} partners={partnerOpts} batches={batches.data?.items ?? []} onClose={close} onDone={(n) => done(`${n} tag(s) transferida(s)`)} />
       <TagStatusModal tag={statusFor} onClose={close} onDone={() => done("Situação da tag atualizada")} />
@@ -166,14 +169,25 @@ export function AdminTags() {
   );
 }
 
+// Baixa o ZIP de QR Codes do lote (um PNG por tag, com o link e o código) logo após gerá-lo.
+function downloadBatchQRCodes(batchId: string) {
+  const a = document.createElement("a");
+  a.href = `/api/admin/batches/${batchId}/qrcodes.zip`;
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 function BatchModal({ open, partners, onClose, onDone }: { open: boolean; partners: [string, string][]; onClose: () => void; onDone: (n: number) => void }) {
   const f = useForm({ label: "", quantity: "100", partner_id: "", manufactured_at: "" });
   const submit = (e?: FormEvent) => { e?.preventDefault(); f.submit(async () => {
-    const r = await api.post<{ created: number }>("/admin/tags/batch", { label: f.values.label, quantity: Number(f.values.quantity), partner_id: f.values.partner_id || null, manufactured_at: f.values.manufactured_at || null });
+    const r = await api.post<{ created: number; batch_id: string }>("/admin/tags/batch", { label: f.values.label, quantity: Number(f.values.quantity), partner_id: f.values.partner_id || null, manufactured_at: f.values.manufactured_at || null });
+    downloadBatchQRCodes(r.batch_id);
     onDone(r.created);
   }); };
   return (
-    <Modal open={open} onClose={onClose} title="Gerar lote de tags" description="Cada tag recebe um código aleatório de 10 caracteres (~50 bits) e um PIN de ativação."
+    <Modal open={open} onClose={onClose} title="Gerar lote de tags" description="Cada tag recebe um código aleatório de 10 caracteres (~50 bits) e um PIN de ativação. Ao gerar, o ZIP com os QR Codes do lote é baixado na hora."
       footer={<><Button variant="outline" onClick={onClose}>Cancelar</Button><Button loading={f.busy} onClick={() => submit()}>Gerar tags</Button></>}>
       <form onSubmit={submit} className="space-y-4">
         {f.error && <Alert tone="danger">{f.error}</Alert>}

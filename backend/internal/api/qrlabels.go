@@ -1,0 +1,157 @@
+package api
+
+import (
+	"archive/zip"
+	"bufio"
+	"bytes"
+	"encoding/csv"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"strings"
+	"sync"
+
+	"github.com/gofiber/fiber/v2"
+	qrcode "github.com/skip2/go-qrcode"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
+
+	"petgps/internal/security"
+)
+
+// Etiqueta de QR Code para a gráfica: o QR aponta para o link público da tag (?s=qr) e, logo abaixo,
+// vem o código impresso (para digitar à mão se a câmera não ler) e o número de série.
+const (
+	qrLabelSize   = 600 // lado do QR em px (≈5 cm a 300 dpi)
+	qrLabelFooter = 150 // faixa branca com o código e a série
+)
+
+var (
+	qrFontsOnce sync.Once
+	qrCodeFace  font.Face
+	qrSmallFace font.Face
+)
+
+func qrFonts() (font.Face, font.Face) {
+	qrFontsOnce.Do(func() {
+		bold, _ := opentype.Parse(gobold.TTF)
+		reg, _ := opentype.Parse(goregular.TTF)
+		qrCodeFace, _ = opentype.NewFace(bold, &opentype.FaceOptions{Size: 64, DPI: 72, Hinting: font.HintingFull})
+		qrSmallFace, _ = opentype.NewFace(reg, &opentype.FaceOptions{Size: 30, DPI: 72, Hinting: font.HintingFull})
+	})
+	return qrCodeFace, qrSmallFace
+}
+
+// qrLabelPNG desenha o QR do link da tag com o código e a série embaixo.
+func qrLabelPNG(url, code, serial string) ([]byte, error) {
+	q, err := qrcode.New(url, qrcode.High)
+	if err != nil {
+		return nil, err
+	}
+	qrImg := q.Image(qrLabelSize)
+	img := image.NewRGBA(image.Rect(0, 0, qrLabelSize, qrLabelSize+qrLabelFooter))
+	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(img, image.Rect(0, 0, qrLabelSize, qrLabelSize), qrImg, image.Point{}, draw.Src)
+
+	big, small := qrFonts()
+	drawCentered(img, big, strings.ToUpper(code), qrLabelSize-10+64, color.Black)
+	drawCentered(img, small, serial, qrLabelSize-10+64+52, color.RGBA{0x55, 0x55, 0x55, 0xff})
+
+	var buf bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func drawCentered(img *image.RGBA, face font.Face, text string, baseline int, c color.Color) {
+	d := &font.Drawer{Dst: img, Src: image.NewUniform(c), Face: face}
+	w := d.MeasureString(text).Ceil()
+	d.Dot = fixed.P((img.Bounds().Dx()-w)/2, baseline)
+	d.DrawString(text)
+}
+
+type labelRow struct {
+	serial, code, pin, status string
+}
+
+// adminBatchQRCodes gera um ZIP com um PNG de QR Code por tag do lote (link + código impresso embaixo)
+// e o CSV de etiquetas, pronto para mandar à gráfica.
+func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
+	id, err := paramUUID(c, "id")
+	if err != nil {
+		return err
+	}
+	ctx := c.UserContext()
+	var label string
+	if err := s.DB.QueryRow(ctx, `SELECT label FROM tag_batches WHERE id=$1`, id).Scan(&label); err != nil {
+		return notFoundIf(err)
+	}
+	rows, err := s.DB.Query(ctx, `SELECT serial, public_code, activation_pin_enc, status FROM nfc_tags WHERE batch_id=$1 ORDER BY serial`, id)
+	if err != nil {
+		return err
+	}
+	var tags []labelRow
+	for rows.Next() {
+		var serial int64
+		var code, enc, status string
+		if err := rows.Scan(&serial, &code, &enc, &status); err != nil {
+			rows.Close()
+			return err
+		}
+		pin, err := s.Signer.OpenPIN(enc)
+		if err != nil {
+			pin = "ERRO"
+		}
+		tags = append(tags, labelRow{fmt.Sprintf("PG%07d", serial), code, pin, status})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.audit(c, nil, "tags.qrcodes_exported", "batch", id, map[string]any{"count": len(tags)})
+
+	c.Set("Content-Type", "application/zip")
+	c.Set("Content-Disposition", `attachment; filename="qrcodes-`+id[:8]+`.zip"`)
+	// Gera e envia aos poucos: um lote de 5.000 tags não precisa caber inteiro na memória.
+	c.Context().SetBodyStreamWriter(func(bw *bufio.Writer) {
+		zw := zip.NewWriter(bw)
+		defer zw.Close()
+		for _, t := range tags {
+			pngData, err := qrLabelPNG(s.tagURL(t.code, "qr"), security.FormatPublicCode(t.code), t.serial)
+			if err != nil {
+				return
+			}
+			// PNG já é comprimido: guarda sem recomprimir.
+			f, err := zw.CreateHeader(&zip.FileHeader{Name: "qrcodes/" + t.serial + "_" + security.FormatPublicCode(t.code) + ".png", Method: zip.Store})
+			if err != nil {
+				return
+			}
+			if _, err := f.Write(pngData); err != nil {
+				return
+			}
+		}
+		f, err := zw.Create("etiquetas.csv")
+		if err != nil {
+			return
+		}
+		w := csv.NewWriter(f)
+		_ = w.Write([]string{"serial", "codigo", "url_nfc", "url_qr", "arquivo_qr", "pin_ativacao", "status"})
+		for _, t := range tags {
+			fc := security.FormatPublicCode(t.code)
+			_ = w.Write([]string{t.serial, fc, s.tagURL(t.code, "nfc"), s.tagURL(t.code, "qr"), "qrcodes/" + t.serial + "_" + fc + ".png", t.pin, t.status})
+		}
+		w.Flush()
+		if label != "" {
+			if f, err := zw.Create("LEIA-ME.txt"); err == nil {
+				fmt.Fprintf(f, "Lote: %s\r\nTags: %d\r\n\r\nCada PNG traz o QR Code do link da tag (com ?s=qr) e, embaixo, o código para digitar à mão e o número de série.\r\nO arquivo etiquetas.csv liga cada série ao código, às URLs de NFC e QR e ao PIN de ativação (confidencial: vai na embalagem).\r\n", label, len(tags))
+			}
+		}
+	})
+	return nil
+}

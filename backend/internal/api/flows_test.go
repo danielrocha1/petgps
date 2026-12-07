@@ -1,9 +1,12 @@
 package api
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"image/png"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -720,6 +723,31 @@ func TestAdminTagBatchAndExports(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(string(labels.Body)), "\n")
 	if len(lines) != 26 || !strings.Contains(lines[1], "/p/") || !strings.Contains(lines[1], "?s=nfc") {
 		t.Fatalf("etiquetas: %d linhas, %q", len(lines), lines[1])
+	}
+	// ZIP de QR Codes: um PNG por tag (QR do link + código embaixo) e o CSV de etiquetas
+	qz := adm.do("GET", "/api/admin/batches/"+batch+"/qrcodes.zip", nil)
+	expect(t, qz, 200)
+	zr, err := zip.NewReader(bytes.NewReader(qz.Body), int64(len(qz.Body)))
+	if err != nil {
+		t.Fatalf("zip: %v", err)
+	}
+	pngs, hasCSV := 0, false
+	for _, f := range zr.File {
+		if strings.HasSuffix(f.Name, ".png") {
+			pngs++
+			if pngs == 1 {
+				rc, _ := f.Open()
+				cfg, err := png.DecodeConfig(rc)
+				rc.Close()
+				if err != nil || cfg.Width != 600 || cfg.Height != 750 {
+					t.Fatalf("png %s: %v %dx%d", f.Name, err, cfg.Width, cfg.Height)
+				}
+			}
+		}
+		hasCSV = hasCSV || f.Name == "etiquetas.csv"
+	}
+	if pngs != 25 || !hasCSV {
+		t.Fatalf("zip: %d pngs, csv=%v", pngs, hasCSV)
 	}
 	// PIN exportado funciona para ativação
 	cols := strings.Split(lines[1], ",")
