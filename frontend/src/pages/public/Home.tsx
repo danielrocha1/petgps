@@ -139,7 +139,7 @@ export default function Home() {
           <Stethoscope className="h-8 w-8 text-peach" />
           <h3 className="mt-4 type-h2">Para clínicas e pet shops</h3>
           <p className="mt-2 text-white/90">Ofereça identificação inteligente aos seus clientes, ative tags no balcão e acompanhe vendas e comissões em um painel próprio.</p>
-          <a href="mailto:parcerias@petgps.com.br"><Button variant="accent" className="mt-6">Quero ser parceiro</Button></a>
+          <a href={salesWhatsAppUrl("Olá! Quero ser parceiro da PETGPS.")} target="_blank" rel="noopener noreferrer"><Button variant="accent" className="mt-6">Quero ser parceiro</Button></a>
         </div>
         <div className="rounded-2xl border border-line bg-surface p-8">
           <ShieldCheck className="h-8 w-8 text-secondary" />
