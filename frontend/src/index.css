@@ -243,14 +243,19 @@
 
 .leaflet-container { font-family: inherit; background: var(--surface-sunken); }
 
-/* Barra de rolagem "palito": fina, sem setas nem trilho. Usada no menu lateral escuro.
+/* Barra de rolagem "palito" no site todo: fina, sem setas nem trilho, só o palito.
+   Cinza translúcido serve no tema claro e no escuro; o menu lateral escuro (.scroll-stick) usa branco.
    Chrome/Edge/Safari usam ::-webkit-scrollbar; o Firefox, scrollbar-width/color (só onde não há o pseudo-elemento,
    porque no Chrome scrollbar-color desliga o ::-webkit-scrollbar e volta a mostrar as setas no Windows). */
+:root { --scroll-thumb: rgb(110 100 90 / 0.32); --scroll-thumb-hover: rgb(110 100 90 / 0.55); }
+[data-theme="dark"] { --scroll-thumb: rgb(255 255 255 / 0.18); --scroll-thumb-hover: rgb(255 255 255 / 0.34); }
+.scroll-stick { --scroll-thumb: rgb(255 255 255 / 0.16); --scroll-thumb-hover: rgb(255 255 255 / 0.32); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
 .scroll-stick::-webkit-scrollbar { width: 4px; height: 4px; }
-.scroll-stick::-webkit-scrollbar-track { background: transparent; }
-.scroll-stick::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-.scroll-stick::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.16); border-radius: 999px; }
-.scroll-stick:hover::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.32); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover, .scroll-stick:hover::-webkit-scrollbar-thumb { background: var(--scroll-thumb-hover); }
 @supports not selector(::-webkit-scrollbar) {
-  .scroll-stick { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.22) transparent; }
+  * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
 }
