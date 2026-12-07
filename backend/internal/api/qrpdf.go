@@ -12,24 +12,29 @@ import (
 
 // Folhas de etiquetas quadradas com o QR Code de cada tag, para a gráfica.
 // O QR é desenhado em vetor (retângulos), então sai nítido em qualquer impressora. Dentro do quadrado (contorno
-// cinza fino, guia de corte) vai só o QR; o código impresso fica do lado de fora, logo abaixo do quadrado.
+// cinza fino, guia de corte) vai só o QR, com 2 mm de margem branca (zona de silêncio) em volta.
 // Fontes padrão do PDF (Helvetica), sem embutir arquivo de fonte.
 const (
 	mmPt     = 72 / 25.4
-	cellSize = 28.5 * mmPt // lado da etiqueta (igual em todas as folhas)
-	textBand = 4 * mmPt    // faixa abaixo do quadrado com o código
+	textBand = 4 * mmPt // faixa abaixo do quadrado com o código (só nas folhas que mostram o código)
+	codeSize = 7.5
 )
 
-// sheetLayout: tamanho do papel e grade de etiquetas. pitchX/pitchY = distância entre o início de uma etiqueta e a próxima.
+// sheetLayout: papel, grade e tamanhos. cell = lado do quadrado; qr = lado do QR; pitchX/pitchY = distância
+// entre o início de uma etiqueta e a próxima; showCode = imprime o código abaixo do quadrado.
 type sheetLayout struct {
 	w, h           float64
 	cols, rows     int
+	cell, qr       float64
 	pitchX, pitchY float64
+	showCode       bool
 }
 
 var (
-	sheetA4 = sheetLayout{w: 210 * mmPt, h: 297 * mmPt, cols: 6, rows: 8, pitchX: 33 * mmPt, pitchY: 34 * mmPt}      // 48 por folha
-	sheetA3 = sheetLayout{w: 297 * mmPt, h: 420 * mmPt, cols: 9, rows: 12, pitchX: 31.5 * mmPt, pitchY: 33 * mmPt} // 108 por folha
+	// A4 para imprimir em casa: 48 por folha, QR de 24,5 mm com o código embaixo.
+	sheetA4 = sheetLayout{w: 210 * mmPt, h: 297 * mmPt, cols: 6, rows: 8, cell: 28.5 * mmPt, qr: 24.5 * mmPt, pitchX: 33 * mmPt, pitchY: 34 * mmPt, showCode: true}
+	// A3 para a gráfica: QR de 4 cm de altura, sem texto; quadrados de 44 mm encostados (um corte serve aos dois lados), 54 por folha.
+	sheetA3 = sheetLayout{w: 297 * mmPt, h: 420 * mmPt, cols: 6, rows: 9, cell: 44 * mmPt, qr: 40 * mmPt, pitchX: 44 * mmPt, pitchY: 44 * mmPt}
 )
 
 type sheetTag struct {
@@ -62,8 +67,13 @@ func qrSheetPDF(tags []sheetTag, footer string, L sheetLayout) ([]byte, error) {
 	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
 	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
 
+	cellSize, qrSide := L.cell, L.qr
+	band := 0.0
+	if L.showCode {
+		band = textBand
+	}
 	marginX := (sheetW - (float64(sheetCols-1)*L.pitchX + cellSize)) / 2
-	marginY := (sheetH - (float64(sheetRows-1)*L.pitchY + cellSize + textBand)) / 2
+	marginY := (sheetH - (float64(sheetRows-1)*L.pitchY + cellSize + band)) / 2
 	for pg := 0; pg < pages; pg++ {
 		var c bytes.Buffer
 		start := pg * perSheet
@@ -78,12 +88,13 @@ func qrSheetPDF(tags []sheetTag, footer string, L sheetLayout) ([]byte, error) {
 			fmt.Fprintf(&c, "0.6 G 0.4 w %s %s %s %s re S\n", f2(x), f2(top-cellSize), f2(cellSize), f2(cellSize))
 			t := tags[start+i]
 			// só o QR dentro do quadrado, centralizado
-			if err := drawQR(&c, t.url, x+(cellSize-qrSide)/2, top-(cellSize-qrSide)/2); err != nil {
+			if err := drawQR(&c, t.url, x+(cellSize-qrSide)/2, top-(cellSize-qrSide)/2, qrSide); err != nil {
 				return nil, err
 			}
-			// código fora do quadrado, logo abaixo
-			code := pdfText(t.code)
-			fmt.Fprintf(&c, "0 g BT /F1 %s Tf %s %s Td (%s) Tj ET\n", f2(codeSize), f2(x+(cellSize-textWidth(code, codeSize, true))/2), f2(top-cellSize-codeSize-1), code)
+			if L.showCode { // código fora do quadrado, logo abaixo
+				code := pdfText(t.code)
+				fmt.Fprintf(&c, "0 g BT /F1 %s Tf %s %s Td (%s) Tj ET\n", f2(codeSize), f2(x+(cellSize-textWidth(code, codeSize, true))/2), f2(top-cellSize-codeSize-1), code)
+			}
 		}
 		if footer != "" {
 			fmt.Fprintf(&c, "0.45 g BT /F2 7 Tf %s %s Td (%s) Tj ET\n", f2(marginX), f2(marginY/2), pdfText(fmt.Sprintf("%s · página %d de %d", footer, pg+1, pages)))
@@ -105,14 +116,8 @@ func qrSheetPDF(tags []sheetTag, footer string, L sheetLayout) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// medidas da etiqueta (pt): o QR ocupa o quadrado, com 2 mm de margem branca (zona de silêncio) em volta
-const (
-	qrSide   = cellSize - 4*mmPt
-	codeSize = 7.5
-)
-
 // drawQR desenha o QR em vetor: cada sequência horizontal de módulos pretos vira um retângulo.
-func drawQR(c *bytes.Buffer, url string, x, top float64) error {
+func drawQR(c *bytes.Buffer, url string, x, top, qrSide float64) error {
 	q, err := qrcode.New(url, qrcode.High)
 	if err != nil {
 		return err
