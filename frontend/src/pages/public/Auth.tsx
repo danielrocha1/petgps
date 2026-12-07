@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { salesWhatsAppUrl } from "../../lib/contact";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Bell, CheckCircle2, MailCheck, MapPin, Nfc, ShieldCheck, XCircle } from "lucide-react";
 import { api } from "../../lib/api";
@@ -80,7 +81,7 @@ export function Register() {
         ))}
       </ol>
       <div className="mt-7 space-y-2.5">
-        <a href="mailto:vendas@petgps.com.br?subject=Quero%20a%20tag%20PETGPS" className="block"><Button size="lg" variant="secondary" block>Falar com a PETGPS</Button></a>
+        <a href={salesWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="block"><Button size="lg" variant="secondary" block>Falar com a PETGPS</Button></a>
         <Link to="/entrar" className="block"><Button size="lg" variant="outline" block>Já recebi o convite: entrar</Button></Link>
       </div>
       <p className="mt-5 text-center text-[12.5px] text-fg-3">O convite expirou? Use <Link className={linkCls} to="/esqueci-senha">Esqueci minha senha</Link> com o mesmo e-mail.</p>

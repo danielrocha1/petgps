@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { salesWhatsAppUrl } from "../../lib/contact";
 import { Bell, Check, Lock, MapPin, MessageCircle, Nfc, QrCode, ShieldCheck, Stethoscope } from "lucide-react";
 import { useFetch } from "../../lib/hooks";
 import { brl, freqLabel } from "../../lib/format";
@@ -127,7 +128,7 @@ export default function Home() {
             <p className="mt-3 text-white/75">Compre com a equipe PETGPS ou numa clínica ou pet shop parceiro. Na hora da compra criamos sua conta, cadastramos seu animal e ativamos a tag. Você recebe um e-mail para definir a senha e acompanhar tudo pelo celular.</p>
           </div>
           <div className="flex flex-col gap-3">
-            <a href="mailto:vendas@petgps.com.br?subject=Quero%20a%20tag%20PETGPS"><Button variant="accent" size="lg" block>Falar com a PETGPS</Button></a>
+            <a href={salesWhatsAppUrl()} target="_blank" rel="noopener noreferrer"><Button variant="accent" size="lg" block>Falar com a PETGPS</Button></a>
             <Link to="/entrar"><Button size="lg" block className="bg-white/10 text-white hover:bg-white/15">Já recebi o convite</Button></Link>
           </div>
         </div>
