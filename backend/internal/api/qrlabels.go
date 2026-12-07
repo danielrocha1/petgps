@@ -141,9 +141,15 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 		for i, t := range tags {
 			sheet[i] = sheetTag{s.tagURL(t.code, "qr"), strings.ToUpper(security.FormatPublicCode(t.code)), t.serial}
 		}
-		if pdf, err := qrSheetPDF(sheet, "PETGPS · "+label); err == nil {
-			if f, err := zw.CreateHeader(&zip.FileHeader{Name: "qrcodes-a4.pdf", Method: zip.Store}); err == nil {
-				_, _ = f.Write(pdf)
+		// A3 (108 por folha) é o que a gráfica pede; A4 (48 por folha) serve para imprimir em casa.
+		for _, sh := range []struct {
+			name string
+			L    sheetLayout
+		}{{"qrcodes-a3.pdf", sheetA3}, {"qrcodes-a4.pdf", sheetA4}} {
+			if pdf, err := qrSheetPDF(sheet, "PETGPS · "+label, sh.L); err == nil {
+				if f, err := zw.CreateHeader(&zip.FileHeader{Name: sh.name, Method: zip.Store}); err == nil {
+					_, _ = f.Write(pdf)
+				}
 			}
 		}
 		f, err := zw.Create("etiquetas.csv")
@@ -160,7 +166,9 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 		if label != "" {
 			if f, err := zw.Create("LEIA-ME.txt"); err == nil {
 				fmt.Fprintf(f, "Lote: %s\r\nTags: %d\r\n\r\n"+
-					"qrcodes-a4.pdf: folha A4 com 48 etiquetas quadradas (6 x 8, 28,5 mm) por página, com contorno de corte. Imprima em tamanho real (100%%, sem \"ajustar à página\").\r\n"+
+					"qrcodes-a3.pdf: folhas A3 (297 x 420 mm) com até 108 etiquetas quadradas de 28,5 mm cada (9 x 12), com contorno de corte. É o arquivo para a gráfica.\r\n"+
+					"qrcodes-a4.pdf: o mesmo em folhas A4, 48 etiquetas por folha (6 x 8), para imprimir em casa.\r\n"+
+					"Imprima em tamanho real (100%%, sem \"ajustar à página\").\r\n"+
 					"Cada PNG traz o QR Code do link da tag (com ?s=qr) e, embaixo, o código para digitar à mão e o número de série.\r\n"+
 					"O arquivo etiquetas.csv liga cada série ao código, às URLs de NFC e QR e ao PIN de ativação (confidencial: vai na embalagem).\r\n", label, len(tags))
 			}

@@ -10,28 +10,35 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 )
 
-// Folha A4 de etiquetas quadradas com o QR Code de cada tag: 6 colunas × 8 linhas = 48 por página.
+// Folhas de etiquetas quadradas com o QR Code de cada tag, para a gráfica.
 // O QR é desenhado em vetor (retângulos), então sai nítido em qualquer impressora; embaixo vem o código
 // impresso e a série. Cada etiqueta tem um contorno cinza fino que serve de guia de corte.
 // Fontes padrão do PDF (Helvetica), sem embutir arquivo de fonte.
 const (
-	mmPt = 72 / 25.4
+	mmPt     = 72 / 25.4
+	cellSize = 28.5 * mmPt // lado da etiqueta (igual em todas as folhas)
+)
 
-	sheetW    = 210 * mmPt // A4
-	sheetH    = 297 * mmPt
-	sheetCols = 6
-	sheetRows = 8
-	cellSize  = 28.5 * mmPt // lado da etiqueta
-	cellPitch = 33 * mmPt   // distância entre o início de uma etiqueta e a próxima
-	perSheet  = sheetCols * sheetRows
+// sheetLayout: tamanho do papel e grade de etiquetas. pitch = distância entre o início de uma etiqueta e a próxima.
+type sheetLayout struct {
+	w, h       float64
+	cols, rows int
+	pitch      float64
+}
+
+var (
+	sheetA4 = sheetLayout{w: 210 * mmPt, h: 297 * mmPt, cols: 6, rows: 8, pitch: 33 * mmPt}    // 48 por folha
+	sheetA3 = sheetLayout{w: 297 * mmPt, h: 420 * mmPt, cols: 9, rows: 12, pitch: 31.5 * mmPt} // 108 por folha
 )
 
 type sheetTag struct {
 	url, code, serial string
 }
 
-// qrSheetPDF monta o PDF de etiquetas; footer aparece no rodapé de cada página.
-func qrSheetPDF(tags []sheetTag, footer string) ([]byte, error) {
+// qrSheetPDF monta o PDF de etiquetas na folha L; footer aparece no rodapé de cada página.
+func qrSheetPDF(tags []sheetTag, footer string, L sheetLayout) ([]byte, error) {
+	sheetW, sheetH, sheetCols, sheetRows, cellPitch := L.w, L.h, L.cols, L.rows, L.pitch
+	perSheet := sheetCols * sheetRows
 	pages := (len(tags) + perSheet - 1) / perSheet
 	if pages == 0 {
 		pages = 1
@@ -63,11 +70,11 @@ func qrSheetPDF(tags []sheetTag, footer string) ([]byte, error) {
 			col, row := i%sheetCols, i/sheetCols
 			x := marginX + float64(col)*cellPitch
 			top := sheetH - marginY - float64(row)*cellPitch // borda de cima da etiqueta (PDF conta y de baixo para cima)
+			if start+i >= len(tags) {
+				break // última folha: sem contornos vazios
+			}
 			// guia de corte
 			fmt.Fprintf(&c, "0.6 G 0.4 w %s %s %s %s re S\n", f2(x), f2(top-cellSize), f2(cellSize), f2(cellSize))
-			if start+i >= len(tags) {
-				continue
-			}
 			t := tags[start+i]
 			if err := drawQR(&c, t.url, x+(cellSize-qrSide)/2, top-qrTopPad); err != nil {
 				return nil, err

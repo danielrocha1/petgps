@@ -732,7 +732,7 @@ func TestAdminTagBatchAndExports(t *testing.T) {
 	if err != nil {
 		t.Fatalf("zip: %v", err)
 	}
-	pngs, hasCSV, hasPDF := 0, false, false
+	pngs, hasCSV, pdfs := 0, false, 0
 	for _, f := range zr.File {
 		if strings.HasSuffix(f.Name, ".png") {
 			pngs++
@@ -746,15 +746,17 @@ func TestAdminTagBatchAndExports(t *testing.T) {
 			}
 		}
 		hasCSV = hasCSV || f.Name == "etiquetas.csv"
-		if f.Name == "qrcodes-a4.pdf" {
+		if f.Name == "qrcodes-a4.pdf" || f.Name == "qrcodes-a3.pdf" {
 			rc, _ := f.Open()
 			b, _ := io.ReadAll(rc)
 			rc.Close()
-			hasPDF = bytes.HasPrefix(b, []byte("%PDF-1.4")) && bytes.Contains(b, []byte("/Count 1 ")) && bytes.HasSuffix(b, []byte("%%EOF\n"))
+			if bytes.HasPrefix(b, []byte("%PDF-1.4")) && bytes.Contains(b, []byte("/Count 1 ")) && bytes.HasSuffix(b, []byte("%%EOF\n")) {
+				pdfs++
+			}
 		}
 	}
-	if pngs != 25 || !hasCSV || !hasPDF {
-		t.Fatalf("zip: %d pngs, csv=%v, pdf=%v", pngs, hasCSV, hasPDF)
+	if pngs != 25 || !hasCSV || pdfs != 2 {
+		t.Fatalf("zip: %d pngs, csv=%v, pdfs=%d", pngs, hasCSV, pdfs)
 	}
 	// PIN exportado funciona para ativação
 	cols := strings.Split(lines[1], ",")
