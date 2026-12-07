@@ -764,6 +764,28 @@ func TestAdminTagBatchAndExports(t *testing.T) {
 	pet := e.createPet(cust, "Mel")
 	expect(t, cust.do("POST", "/api/customer/tags/activate", map[string]any{"code": cols[1], "pin": cols[4], "pet_id": pet}), 201)
 
+	// Só em estoque: a tag ativada fica de fora (24 de 25); o lote completo continua com 25
+	for q, want := range map[string]int{"?so=estoque": 24, "": 25} {
+		r := adm.do("GET", "/api/admin/batches/"+batch+"/qrcodes.zip"+q, nil)
+		expect(t, r, 200)
+		zr, err := zip.NewReader(bytes.NewReader(r.Body), int64(len(r.Body)))
+		if err != nil {
+			t.Fatalf("zip %q: %v", q, err)
+		}
+		n := 0
+		for _, f := range zr.File {
+			if strings.HasSuffix(f.Name, ".png") {
+				if strings.Contains(f.Name, cols[0]) && q != "" {
+					t.Fatalf("tag ativada %s veio no ZIP só estoque", cols[0])
+				}
+				n++
+			}
+		}
+		if n != want {
+			t.Fatalf("zip %q: %d pngs, esperado %d", q, n, want)
+		}
+	}
+
 	dash := adm.do("GET", "/api/admin/dashboard", nil)
 	expect(t, dash, 200)
 	if dash.JSON["metrics"].(map[string]any)["tags_total"].(float64) < 25 {

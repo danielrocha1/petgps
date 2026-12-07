@@ -104,7 +104,7 @@ export function AdminTags() {
   const [modal, setModal] = useState<"batch" | "import" | "assign" | null>(sp.get("acao") === "lote" ? "batch" : null);
   const [statusFor, setStatusFor] = useState<TagRow | null>(null);
   const [assignIds, setAssignIds] = useState<string[]>([]);
-  const batches = useFetch<{ items: { id: string; label: string; quantity: number; created_at: string; partner_name: string | null; active: number }[] }>(`/admin/batches?k=${key}`);
+  const batches = useFetch<{ items: { id: string; label: string; quantity: number; created_at: string; partner_name: string | null; active: number; in_stock: number }[] }>(`/admin/batches?k=${key}`);
   const partners = useFetch<{ items: { id: string; name: string }[] }>("/admin/partners?limit=200");
   const partnerOpts: [string, string][] = [["", "Estoque central"], ...(partners.data?.items ?? []).map((p) => [p.id, p.name] as [string, string])];
   const close = () => { setModal(null); setStatusFor(null); setAssignIds([]); if (sp.get("acao")) { sp.delete("acao"); setSp(sp, { replace: true }); } };
@@ -128,10 +128,13 @@ export function AdminTags() {
               <li key={b.id} className="flex flex-col gap-3 bg-surface p-4">
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold text-fg">{b.label}</span>
-                  <span className="text-[12.5px] text-fg-3">{b.quantity} tags · {b.active} ativas · {b.partner_name ?? "Central"} · {d(b.created_at)}</span>
+                  <span className="text-[12.5px] text-fg-3">{b.quantity} tags · {b.in_stock} em estoque · {b.active} ativas · {b.partner_name ?? "Central"} · {d(b.created_at)}</span>
                 </span>
-                <span className="flex gap-1.5">
-                  <a href={`/api/admin/batches/${b.id}/qrcodes.zip`} title="ZIP com um PNG de QR Code por tag (link + código) e o CSV de etiquetas" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><QrCode className="h-3.5 w-3.5" /> QR Codes</a>
+                <span className="flex flex-wrap gap-1.5">
+                  <a href={`/api/admin/batches/${b.id}/qrcodes.zip`} title="ZIP com os QR Codes de todas as tags do lote, em qualquer situação" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><QrCode className="h-3.5 w-3.5" /> QR Codes</a>
+                  {b.in_stock > 0 && b.in_stock < b.quantity && (
+                    <a href={`/api/admin/batches/${b.id}/qrcodes.zip?so=estoque`} title="ZIP só com as tags ainda não ativadas (em estoque ou disponíveis no parceiro), para reimprimir sem repetir as vendidas" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><QrCode className="h-3.5 w-3.5" /> Só estoque ({b.in_stock})</a>
+                  )}
                   <a href={`/api/admin/batches/${b.id}/labels.csv`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><Download className="h-3.5 w-3.5" /> Etiquetas</a>
                 </span>
               </li>

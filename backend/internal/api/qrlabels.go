@@ -92,7 +92,11 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 	if err := s.DB.QueryRow(ctx, `SELECT label FROM tag_batches WHERE id=$1`, id).Scan(&label); err != nil {
 		return notFoundIf(err)
 	}
-	rows, err := s.DB.Query(ctx, `SELECT serial, public_code, activation_pin_enc, status FROM nfc_tags WHERE batch_id=$1 ORDER BY serial`, id)
+	// ?so=estoque: só as tags ainda não ativadas (em estoque central ou disponíveis no parceiro), para reimprimir
+	// sem repetir as que já foram vendidas, ativadas ou bloqueadas.
+	onlyStock := c.Query("so") == "estoque"
+	rows, err := s.DB.Query(ctx, `SELECT serial, public_code, activation_pin_enc, status FROM nfc_tags
+		WHERE batch_id=$1 AND (NOT $2 OR status IN ('IN_STOCK','AVAILABLE')) ORDER BY serial`, id, onlyStock)
 	if err != nil {
 		return err
 	}
@@ -114,10 +118,17 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	s.audit(c, nil, "tags.qrcodes_exported", "batch", id, map[string]any{"count": len(tags)})
+	if len(tags) == 0 && onlyStock {
+		return apiErr(404, "no_stock_tags", "este lote não tem tags em estoque")
+	}
+	s.audit(c, nil, "tags.qrcodes_exported", "batch", id, map[string]any{"count": len(tags), "only_stock": onlyStock})
 
+	name := "qrcodes-" + id[:8]
+	if onlyStock {
+		name += "-estoque"
+	}
 	c.Set("Content-Type", "application/zip")
-	c.Set("Content-Disposition", `attachment; filename="qrcodes-`+id[:8]+`.zip"`)
+	c.Set("Content-Disposition", `attachment; filename="`+name+`.zip"`)
 	// Gera e envia aos poucos: um lote de 5.000 tags não precisa caber inteiro na memória.
 	c.Context().SetBodyStreamWriter(func(bw *bufio.Writer) {
 		zw := zip.NewWriter(bw)

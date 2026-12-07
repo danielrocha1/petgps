@@ -651,7 +651,8 @@ func (s *Server) adminTagQR(c *fiber.Ctx) error {
 
 func (s *Server) adminBatches(c *fiber.Ctx) error {
 	items, err := s.queryList(c.UserContext(), `SELECT b.id, b.label, b.quantity, b.created_at, b.partner_id, pa.name AS partner_name,
-		(SELECT count(*) FROM nfc_tags t WHERE t.batch_id=b.id AND t.status='ACTIVE') AS active
+		(SELECT count(*) FROM nfc_tags t WHERE t.batch_id=b.id AND t.status='ACTIVE') AS active,
+		(SELECT count(*) FROM nfc_tags t WHERE t.batch_id=b.id AND t.status IN ('IN_STOCK','AVAILABLE')) AS in_stock
 		FROM tag_batches b LEFT JOIN partners pa ON pa.id=b.partner_id ORDER BY b.created_at DESC LIMIT 200`)
 	if err != nil {
 		return err
