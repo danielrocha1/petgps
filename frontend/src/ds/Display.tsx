@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Ban, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, CircleDot, Clock, MapPin, MinusCircle, PauseCircle, XCircle,
@@ -190,20 +190,23 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-fg-3">{children}</kbd>;
 }
 
-// Marca PETGPS: pata com NFC num círculo azul (o mesmo desenho de public/icon.svg).
+// Marca PETGPS: pino de localização azul com a pata (o mesmo desenho de public/icon.svg).
 export function LogoMark({ className }: { className?: string }) {
+  const id = useId();
   return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden>
-      <circle cx="50" cy="50" r="43.4" fill="#fff" stroke="#0443b5" strokeWidth="2.8" />
-      <g fill="#0443b5">
-        <circle cx="38.4" cy="31.4" r="10.4" /><circle cx="61.6" cy="31.4" r="10.4" />
-        <circle cx="23.9" cy="49.3" r="9.8" /><circle cx="76.1" cy="49.3" r="9.8" />
-        <path d="M50 43.4C43 43.4 39.5 46.5 37 50C33.5 55 31 58 28.5 61C26 64 25.6 66.5 25.6 69C25.6 74.5 30 78 35 78C40.5 78 44.5 75.5 50 75.5C55.5 75.5 59.5 78 65 78C70 78 74.4 74.5 74.4 69C74.4 66.5 74 64 71.5 61C69 58 66.5 55 63 50C60.5 46.5 57 43.4 50 43.4Z" />
+    <svg viewBox="14 6.5 72 86" className={className} aria-hidden>
+      <defs>
+        <linearGradient id={id} x1="0.8" y1="0" x2="0.35" y2="1">
+          <stop offset="0" stopColor="#1196ff" /><stop offset="0.5" stopColor="#065fe8" /><stop offset="1" stopColor="#0a2a8f" />
+        </linearGradient>
+      </defs>
+      <path d="M47.6 89.4L25.3 67.2A34.9 34.9 0 1 1 74.7 67.2L52.4 89.4Q50 91.8 47.6 89.4Z" fill={`url(#${id})`} />
+      <ellipse cx="50.1" cy="41.8" rx="26.9" ry="25.8" fill="#fff" />
+      <g fill="#061c54">
+        <ellipse cx="43.2" cy="32.2" rx="5.8" ry="7.2" /><ellipse cx="57" cy="32.2" rx="5.8" ry="7.2" />
+        <ellipse cx="33.4" cy="42" rx="5.6" ry="6.8" transform="rotate(-25 33.4 42)" /><ellipse cx="66.9" cy="42" rx="5.6" ry="6.8" transform="rotate(25 66.9 42)" />
+        <path d="M50 41C46.5 41 44.5 42.6 42.5 44.6L38.5 48.6C36.8 50.3 35.8 52.2 35.8 55C35.8 58.2 38.4 60.4 41.5 60.4C44.5 60.4 46.5 58.8 50 58.8C53.5 58.8 55.5 60.4 58.5 60.4C61.6 60.4 64.2 58.2 64.2 55C64.2 52.2 63.2 50.3 61.5 48.6L57.5 44.6C55.5 42.6 53.5 41 50 41Z" />
       </g>
-      <g fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round">
-        <path d="M38.8 55.2Q50 45.6 61.2 55.2" /><path d="M40.6 59.6Q50 50.8 59.4 59.6" /><path d="M43.2 63.6Q50 56 56.8 63.6" />
-      </g>
-      <text x="50" y="72.4" fill="#fff" fontFamily="Arial,Helvetica,sans-serif" fontWeight="700" fontSize="9.4" textAnchor="middle">NFC</text>
     </svg>
   );
 }
@@ -211,7 +214,7 @@ export function LogoMark({ className }: { className?: string }) {
 export function Logo({ light, compact, className }: { light?: boolean; compact?: boolean; className?: string }) {
   return (
     <span className={cx("inline-flex items-center gap-2.5", className)}>
-      <LogoMark className="h-9 w-9 shrink-0" />
+      <LogoMark className="h-9 w-[30px] shrink-0" />
       {!compact && (
         <span className={cx("text-[17px] font-bold tracking-[-0.02em]", light ? "text-white" : "text-fg")}>
           PET<span className={light ? "text-peach" : "text-secondary dark:text-peach"}>GPS</span>

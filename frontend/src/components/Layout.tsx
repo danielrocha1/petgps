@@ -137,7 +137,8 @@ function Header({ crumbs, search, loadAlerts, profilePath, onMenu, theme, toggle
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg px-4 sm:px-6 lg:px-8">
       <IconButton label="Abrir menu" onClick={onMenu} className="-ml-2 lg:hidden"><MenuIcon className="h-5 w-5" /></IconButton>
-      <Link to={crumbs[0].to ?? "/"} className="lg:hidden" aria-label="Início"><Logo compact /></Link>
+      <Link to={crumbs[0].to ?? "/"} aria-label="Início" className="shrink-0"><Logo compact /></Link>
+      <span className="hidden h-6 w-px bg-line lg:block" aria-hidden />
       <div className="hidden min-w-0 flex-1 lg:block"><Breadcrumb items={crumbs} /></div>
       <div className="flex-1 lg:hidden" />
       {search && (
