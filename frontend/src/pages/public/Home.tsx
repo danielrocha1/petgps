@@ -29,7 +29,7 @@ export default function Home() {
             {me ? <Link to={homeFor(me)}><Button variant="accent" size="sm">Meu painel</Button></Link> : (
               <>
                 <Link to="/entrar" className="rounded-lg px-3 py-2 text-sm font-semibold text-white/85 hover:text-white">Entrar</Link>
-                <a href="#comprar"><Button variant="accent" size="sm">Quero a tag</Button></a>
+                <a href={salesWhatsAppUrl("Olá! Quero comprar a tag PETGPS.")} target="_blank" rel="noopener noreferrer"><Button variant="accent" size="sm">Quero a tag</Button></a>
               </>
             )}
           </div>
@@ -40,7 +40,7 @@ export default function Home() {
             <h1 className="mt-4 type-display text-white">E se alguém encontrar seu pet?</h1>
             <p className="mt-5 max-w-xl type-body-lg text-white/75">Com a PETGPS, quem encontrar seu animal abre o perfil dele no celular, compartilha a localização com permissão e fala com você pelo WhatsApp — em segundos.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#comprar"><Button variant="accent" size="lg">Proteger meu pet</Button></a>
+              <a href={salesWhatsAppUrl("Olá! Quero proteger meu pet com a tag PETGPS.")} target="_blank" rel="noopener noreferrer"><Button variant="accent" size="lg">Proteger meu pet</Button></a>
               <a href="#planos"><Button size="lg" className="bg-white/10 text-white hover:bg-white/15">Ver planos</Button></a>
             </div>
             <p className="mt-6 flex items-center gap-2 text-[13px] text-white/55"><ShieldCheck className="h-4 w-4" />Não é rastreador em tempo real: é uma rede de identificação que conecta quem encontrou a quem procura.</p>
@@ -111,7 +111,7 @@ export default function Home() {
                     <li className="flex gap-2"><Check className={cx("mt-0.5 h-4 w-4 shrink-0", featured ? "text-peach" : "text-success")} />Alertas com localização e mapa</li>
                     <li className="flex gap-2"><Check className={cx("mt-0.5 h-4 w-4 shrink-0", featured ? "text-peach" : "text-success")} />Histórico de leituras</li>
                   </ul>
-                  <a href="#comprar" className="mt-auto pt-7"><Button block variant={featured ? "accent" : "primary"}>Quero este plano</Button></a>
+                  <a href={salesWhatsAppUrl(`Olá! Quero o plano ${p.name} da PETGPS.`)} target="_blank" rel="noopener noreferrer" className="mt-auto pt-7"><Button block variant={featured ? "accent" : "primary"}>Quero este plano</Button></a>
                 </div>
               );
             })}
