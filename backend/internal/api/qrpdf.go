@@ -33,8 +33,8 @@ type sheetLayout struct {
 var (
 	// A4 para imprimir em casa: 48 por folha, QR de 24,5 mm com o código embaixo.
 	sheetA4 = sheetLayout{w: 210 * mmPt, h: 297 * mmPt, cols: 6, rows: 8, cell: 28.5 * mmPt, qr: 24.5 * mmPt, pitchX: 33 * mmPt, pitchY: 34 * mmPt, showCode: true}
-	// A3 para a gráfica: QR de 4 cm de altura, sem texto, em quadrados de 44 mm com 6 mm de espaço entre eles; 40 por folha (5 x 8).
-	sheetA3 = sheetLayout{w: 297 * mmPt, h: 420 * mmPt, cols: 5, rows: 8, cell: 44 * mmPt, qr: 40 * mmPt, pitchX: 50 * mmPt, pitchY: 50 * mmPt}
+	// A3 para a gráfica: QR de 4 cm de altura, sem texto; quadrados de 44 mm encostados (um corte serve aos dois lados), 54 por folha.
+	sheetA3 = sheetLayout{w: 297 * mmPt, h: 420 * mmPt, cols: 6, rows: 9, cell: 44 * mmPt, qr: 40 * mmPt, pitchX: 44 * mmPt, pitchY: 44 * mmPt}
 )
 
 type sheetTag struct {
