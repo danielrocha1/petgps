@@ -4,6 +4,7 @@ import { useFetch } from "../../lib/hooks";
 import { brl, freqLabel } from "../../lib/format";
 import { homeFor, useAuth } from "../../lib/auth";
 import { Badge, Button, Logo, cx } from "../../ds";
+import coragem from "../../assets/coragem.webp";
 
 type Plan = { id: string; name: string; description: string; amount_cents: number; billing_frequency: number; billing_frequency_type: string;
   commitment_months: number; setup_fee_cents: number; monthly_equivalent_cents: number; commitment_total_cents: number | null };
@@ -43,20 +44,34 @@ export default function Home() {
             </div>
             <p className="mt-6 flex items-center gap-2 text-[13px] text-white/55"><ShieldCheck className="h-4 w-4" />Não é rastreador em tempo real: é uma rede de identificação que conecta quem encontrou a quem procura.</p>
           </div>
-          {/* Prévia fiel da página pública */}
-          <div className="mx-auto w-full max-w-[300px] rounded-[40px] border-[10px] border-black/40 bg-cream shadow-lg" aria-hidden>
-            <div className="relative h-56 overflow-hidden rounded-t-[30px] bg-gradient-to-br from-coral to-navy">
-              <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-navy">Identificação PETGPS</span>
-              <span className="absolute right-3 top-3 rounded-full bg-[var(--danger)] px-2 py-0.5 text-[10px] font-bold uppercase text-white">Perdido</span>
-              <p className="absolute bottom-6 left-4 text-xl font-bold text-white">Olá! Eu sou o Thor</p>
-            </div>
-            <div className="-mt-4 space-y-2.5 rounded-t-3xl bg-cream p-4">
-              <div className="rounded-2xl bg-white p-3 shadow-sm">
-                <p className="text-[12px] font-bold text-navy">Encontrou o Thor?</p>
-                <div className="mt-2 rounded-xl bg-coral py-2.5 text-center text-[12px] font-semibold text-white">Compartilhar minha localização</div>
+          {/* Prévia fiel da página pública, com o Coragem (cachorro real cadastrado na PETGPS) */}
+          <div className="relative mx-auto w-full max-w-[300px]" aria-hidden>
+            <div className="rotate-[1.5deg] rounded-[40px] border-[10px] border-black/40 bg-cream shadow-lg">
+              <div className="relative h-72 overflow-hidden rounded-t-[30px] bg-navy">
+                <img src={coragem} alt="" width={720} height={768} decoding="async" fetchPriority="high" className="h-full w-full object-cover object-[50%_30%]" />
+                <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/75 to-transparent" />
+                <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-navy">Identificação PETGPS</span>
+                <span className="absolute right-3 top-3 rounded-full bg-[var(--danger)] px-2 py-0.5 text-[10px] font-bold uppercase text-white">Perdido</span>
+                <p className="absolute bottom-7 left-4 text-xl font-bold text-white">Olá! Eu sou o Coragem</p>
               </div>
-              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-navy py-2.5 text-[12px] font-semibold text-white"><MessageCircle className="h-3.5 w-3.5" />WhatsApp da família</div>
-              <p className="flex items-center justify-center gap-1 text-[10px] text-n-600"><Lock className="h-3 w-3" />Dados enviados só à família</p>
+              <div className="-mt-4 space-y-2.5 rounded-t-3xl bg-cream p-4">
+                <div className="rounded-2xl bg-white p-3 shadow-sm">
+                  <p className="text-[12px] font-bold text-navy">Encontrou o Coragem?</p>
+                  <div className="mt-2 rounded-xl bg-coral py-2.5 text-center text-[12px] font-semibold text-white">Compartilhar minha localização</div>
+                </div>
+                <div className="flex items-center justify-center gap-1.5 rounded-xl bg-navy py-2.5 text-[12px] font-semibold text-white"><MessageCircle className="h-3.5 w-3.5" />WhatsApp da família</div>
+                <p className="flex items-center justify-center gap-1 text-[10px] text-n-600"><Lock className="h-3 w-3" />Dados enviados só à família</p>
+              </div>
+            </div>
+            {/* Aviso que chega para a família quando alguém lê a tag */}
+            <div className="absolute -bottom-9 -left-12 hidden w-56 animate-rise rounded-2xl bg-white p-3 shadow-lg sm:block">
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-coral text-white"><MapPin className="h-4 w-4" /></span>
+                <div>
+                  <p className="text-[12px] font-bold text-navy">Coragem foi encontrado!</p>
+                  <p className="mt-0.5 text-[11px] text-n-600">Localização recebida · agora</p>
+                </div>
+              </div>
             </div>
           </div>
         </section>
