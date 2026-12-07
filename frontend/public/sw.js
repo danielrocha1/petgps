@@ -1,6 +1,6 @@
 // Service worker do PETGPS: guarda apenas o "app shell" estático para abrir offline.
 // Nunca armazena respostas da API (dados pessoais e localização).
-const CACHE = "petgps-shell-v1";
+const CACHE = "petgps-shell-v2";
 const SHELL = ["/", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

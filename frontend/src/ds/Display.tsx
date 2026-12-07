@@ -190,14 +190,28 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-fg-3">{children}</kbd>;
 }
 
+// Marca PETGPS: pata com NFC num círculo azul (o mesmo desenho de public/icon.svg).
+export function LogoMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <circle cx="50" cy="50" r="43.4" fill="#fff" stroke="#0443b5" strokeWidth="2.8" />
+      <g fill="#0443b5">
+        <circle cx="38.4" cy="31.4" r="10.4" /><circle cx="61.6" cy="31.4" r="10.4" />
+        <circle cx="23.9" cy="49.3" r="9.8" /><circle cx="76.1" cy="49.3" r="9.8" />
+        <path d="M50 43.4C43 43.4 39.5 46.5 37 50C33.5 55 31 58 28.5 61C26 64 25.6 66.5 25.6 69C25.6 74.5 30 78 35 78C40.5 78 44.5 75.5 50 75.5C55.5 75.5 59.5 78 65 78C70 78 74.4 74.5 74.4 69C74.4 66.5 74 64 71.5 61C69 58 66.5 55 63 50C60.5 46.5 57 43.4 50 43.4Z" />
+      </g>
+      <g fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round">
+        <path d="M38.8 55.2Q50 45.6 61.2 55.2" /><path d="M40.6 59.6Q50 50.8 59.4 59.6" /><path d="M43.2 63.6Q50 56 56.8 63.6" />
+      </g>
+      <text x="50" y="72.4" fill="#fff" fontFamily="Arial,Helvetica,sans-serif" fontWeight="700" fontSize="9.4" textAnchor="middle">NFC</text>
+    </svg>
+  );
+}
+
 export function Logo({ light, compact, className }: { light?: boolean; compact?: boolean; className?: string }) {
   return (
     <span className={cx("inline-flex items-center gap-2.5", className)}>
-      <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" aria-hidden>
-        <rect width="32" height="32" rx="9" fill={light ? "var(--peach)" : "var(--navy)"} />
-        <path d="M16 6.5c-4.5 0-8 3.4-8 7.8 0 5.8 8 12.2 8 12.2s8-6.4 8-12.2c0-4.4-3.5-7.8-8-7.8z" fill={light ? "var(--navy)" : "var(--peach)"} />
-        <circle cx="16" cy="14.3" r="2.9" fill={light ? "var(--peach)" : "var(--navy)"} />
-      </svg>
+      <LogoMark className="h-9 w-9 shrink-0" />
       {!compact && (
         <span className={cx("text-[17px] font-bold tracking-[-0.02em]", light ? "text-white" : "text-fg")}>
           PET<span className={light ? "text-peach" : "text-secondary dark:text-peach"}>GPS</span>
