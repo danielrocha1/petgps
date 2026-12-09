@@ -64,7 +64,7 @@ function genPassword() {
 }
 
 type CouponOpt = { id: string; code: string; description: string; kind: string; value: number; active: boolean; valid_until: string | null };
-const couponEffect = (c: CouponOpt) => c.description || (c.kind === "FREE_MONTHS" ? `${c.value} ${c.value === 1 ? "mês grátis" : "meses grátis"}`
+const couponEffect = (c: CouponOpt) => c.description || (c.kind === "TRACKING" ? "sem desconto · origem do cliente" : c.kind === "FREE_MONTHS" ? `${c.value} ${c.value === 1 ? "mês grátis" : "meses grátis"}`
   : c.kind === "RECURRING_FIXED" ? `${brl(c.value)} por mês` : c.kind === "RECURRING_PERCENT" ? `${c.value}% na mensalidade`
   : c.kind === "SETUP_FIXED" ? `${brl(c.value)} na adesão` : `${c.value}% na adesão`);
 
