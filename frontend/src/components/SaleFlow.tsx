@@ -2,12 +2,12 @@
 // cadastrar o tutor → cadastrar o animal → ativar uma tag do estoque → o tutor define a senha.
 import { useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Check, ChevronLeft, ChevronRight, Circle, KeyRound, Mail, Nfc, PawPrint, Plus, RefreshCw, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Circle, KeyRound, Mail, Nfc, PawPrint, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
 import { ApiError, api } from "../lib/api";
 import { useFetch } from "../lib/hooks";
 import { brl, d, label, phoneBR } from "../lib/format";
 import {
-  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, DataTable, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, RadioCards, StatusBadge, cx, useForm, useToast,
+  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, DataTable, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, RadioCards, StatusBadge, cx, useConfirm, useForm, useToast,
 } from "../ds";
 import { PetSaleFields, PetWizardForm, emptyPet, petToApi, type PetInput } from "./PetForm";
 
@@ -232,6 +232,8 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
   const c = CH[channel];
   const { id = "" } = useParams();
   const toast = useToast();
+  const confirm = useConfirm();
+  const nav = useNavigate();
   const q = useFetch<Detail>(`${c.api}/customers/${id}`);
   const [newPet, setNewPet] = useState(false);
   const [activate, setActivate] = useState<{ id: string; name: string } | null>(null);
@@ -247,6 +249,13 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
     catch (e) { toast.error("Não foi possível reenviar", (e as Error).message); }
     finally { setResending(false); }
   };
+  const remove = async () => {
+    const ok = await confirm({ title: `Excluir ${customer.name}?`, danger: true, confirmLabel: "Excluir cliente",
+      description: "A conta é encerrada, a assinatura é cancelada no Mercado Pago, as tags são desativadas e os dados pessoais e fotos são apagados. Não dá para desfazer." });
+    if (!ok) return;
+    try { await api.del(`${c.api}/customers/${id}`); toast.success("Cliente excluído"); nav(c.app); }
+    catch (e) { toast.error("Não foi possível excluir", (e as Error).message); }
+  };
   const steps: { done: boolean; title: string; text: string; action?: ReactNode }[] = [
     { done: true, title: "Cliente cadastrado", text: "Conta criada para o dono." },
     { done: hasPet, title: "Animal cadastrado", text: "Foto, contato e o que mostrar a quem encontrar.", action: !hasPet && <Button size="sm" onClick={() => setNewPet(true)}>Cadastrar</Button> },
@@ -257,7 +266,7 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
   return (
     <>
       <PageHeader eyebrow={channel === "admin" ? "Venda direta" : "Cliente"} title={customer.name} description={`${customer.email}${customer.phone ? ` · ${phoneBR(customer.phone)}` : ""}`}
-        actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setNewPet(true)}>Cadastrar animal</Button>} />
+        actions={<>{channel === "admin" && <Button variant="outline" icon={<Trash2 className="h-4 w-4" />} onClick={remove}>Excluir cliente</Button>}<Button icon={<Plus className="h-4 w-4" />} onClick={() => setNewPet(true)}>Cadastrar animal</Button></>} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card padded={false} className="lg:col-span-2">
           <div className="p-5 pb-2 sm:p-6 sm:pb-2"><CardHeader className="mb-0" title="Animais" description={`Ative uma tag do ${c.stock} para cada animal.`} /></div>

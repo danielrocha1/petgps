@@ -223,6 +223,7 @@ func (s *Server) routes() {
 	ad.Get("/customers/:id", s.requirePerm("admin.users"), s.adminGetCustomer)
 	ad.Post("/customers/:id/pets", s.requirePerm("admin.users"), s.adminCreateCustomerPet)
 	ad.Post("/customers/:id/invite", s.requirePerm("admin.users"), s.adminResendInvite)
+	ad.Delete("/customers/:id", s.requirePerm("admin.users"), s.adminDeleteCustomer)
 	ad.Post("/tags/activate", s.requirePerm("admin.tags"), s.adminActivateTag)
 	ad.Get("/pets", s.requirePerm("admin.pets"), s.adminPets)
 	ad.Get("/tags", s.requirePerm("admin.tags"), s.adminTags)

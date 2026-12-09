@@ -408,3 +408,37 @@ func tagFieldErr(err error) error {
 	}
 	return err
 }
+
+// adminDeleteCustomer exclui (anonimiza) a conta de um cliente: cancela cobranças no Mercado Pago,
+// apaga dados pessoais e fotos e remove os cupons vinculados na venda. Pagamentos ficam por obrigação fiscal.
+func (s *Server) adminDeleteCustomer(c *fiber.Ctx) error {
+	id, err := paramUUID(c, "id")
+	if err != nil {
+		return err
+	}
+	ctx := c.UserContext()
+	var role string
+	if err := s.DB.QueryRow(ctx, `SELECT role FROM users WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&role); err != nil {
+		return notFoundIf(err)
+	}
+	if role != "CUSTOMER" {
+		return apiErr(422, "validation", "só contas de cliente podem ser excluídas aqui")
+	}
+	if err := s.cancelLiveSubscriptions(ctx, id, "conta excluída pelo administrador"); err != nil {
+		return apiErr(502, "billing_error", "não foi possível cancelar a assinatura no Mercado Pago agora; tente novamente em instantes")
+	}
+	if _, err := s.DB.Exec(ctx, `DELETE FROM customer_coupons WHERE user_id=$1`, id); err != nil {
+		return err
+	}
+	keys, err := s.anonymizeUser(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if err := s.Store.Delete(ctx, k); err != nil {
+			s.Log.Warn("falha ao remover foto na exclusão de conta", "key", k, "err", err)
+		}
+	}
+	s.audit(c, nil, "admin.customer_deleted", "user", id, nil)
+	return c.JSON(fiber.Map{"deleted": true})
+}

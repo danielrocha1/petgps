@@ -77,7 +77,8 @@ var couponCodeRe = regexp.MustCompile(`^[A-Z0-9]{3,20}$`)
 const couponCols = `c.id, c.code, c.description, c.kind, c.value, c.max_redemptions, c.valid_from, c.valid_until, c.active, c.created_at,
 	(SELECT count(*) FROM coupon_redemptions r JOIN subscriptions s ON s.id=r.subscription_id WHERE r.coupon_id=c.id AND s.status<>'EXPIRED') AS redemptions,
 	(SELECT count(*) FROM (SELECT cc.user_id FROM customer_coupons cc WHERE cc.coupon_id=c.id
-		UNION SELECT r.user_id FROM coupon_redemptions r JOIN subscriptions s ON s.id=r.subscription_id WHERE r.coupon_id=c.id AND s.status<>'EXPIRED') u) AS customers`
+		UNION SELECT r.user_id FROM coupon_redemptions r JOIN subscriptions s ON s.id=r.subscription_id WHERE r.coupon_id=c.id AND s.status<>'EXPIRED') u
+		WHERE NOT EXISTS (SELECT 1 FROM users x WHERE x.id=u.user_id AND x.deleted_at IS NOT NULL)) AS customers`
 
 func (s *Server) adminCoupons(c *fiber.Ctx) error {
 	items, err := s.queryList(c.UserContext(), `SELECT `+couponCols+` FROM coupons c ORDER BY c.active DESC, c.created_at DESC LIMIT 500`)

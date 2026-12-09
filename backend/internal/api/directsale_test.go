@@ -245,4 +245,18 @@ func TestSaleTrackingCoupon(t *testing.T) {
 	if n := count(); n != 1 {
 		t.Fatalf("cliente contado duas vezes: %d", n)
 	}
+
+	// excluir o cliente pelo admin: some da lista, da contagem do cupom e a sessão cai
+	expect(t, adm.do("DELETE", "/api/admin/customers/"+uid, nil), 200)
+	expect(t, adm.do("GET", "/api/admin/customers/"+uid, nil), 404)
+	expect(t, c.do("GET", "/api/me", nil), 401)
+	if n := count(); n != 0 {
+		t.Fatalf("cliente excluído ainda contado: %d", n)
+	}
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE user_id=$1 AND status='AUTHORIZED'`, uid); n != 0 {
+		t.Fatal("assinatura continuou ativa após excluir o cliente")
+	}
+	var staff string
+	e.s.DB.QueryRow(e.ctx, `SELECT id FROM users WHERE role<>'CUSTOMER' AND deleted_at IS NULL LIMIT 1`).Scan(&staff)
+	expect(t, adm.do("DELETE", "/api/admin/customers/"+staff, nil), 422)
 }
