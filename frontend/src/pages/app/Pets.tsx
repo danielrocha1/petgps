@@ -116,15 +116,15 @@ export function Overview() {
       )}
 
       {!o.full_access ? <SubscriptionCard title="Leituras e localizações" /> : (<>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {[
-          { l: "Leituras em 30 dias", v: o.scans_30d, i: Activity, to: "/app/leituras" },
-          { l: "Localizações em 30 dias", v: o.locations_30d, i: MapPin, to: "/app/mapa" },
-          { l: "Identificações ativas", v: o.active_tags, i: Nfc, to: "/app/tags" },
+          { l: "Leituras em 30 dias", s: "Leituras", v: o.scans_30d, i: Activity, to: "/app/leituras" },
+          { l: "Localizações em 30 dias", s: "Localizações", v: o.locations_30d, i: MapPin, to: "/app/mapa" },
+          { l: "Identificações ativas", s: "Tags ativas", v: o.active_tags, i: Nfc, to: "/app/tags" },
         ].map((x) => (
-          <Link key={x.l} to={x.to} className="flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 shadow-xs transition-shadow hover:shadow-md">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-on-accent-soft"><x.i className="h-5 w-5" /></span>
-            <span><span className="block text-2xl font-bold tabular text-fg">{x.v}</span><span className="text-[13px] text-fg-3">{x.l}</span></span>
+          <Link key={x.l} to={x.to} className="flex flex-col items-center gap-1.5 rounded-2xl border border-line bg-surface p-3 text-center shadow-xs transition-shadow hover:shadow-md sm:flex-row sm:gap-4 sm:p-4 sm:text-left">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-on-accent-soft sm:h-10 sm:w-10"><x.i className="h-4 w-4 sm:h-5 sm:w-5" /></span>
+            <span className="min-w-0"><span className="block text-xl font-bold tabular text-fg sm:text-2xl">{x.v}</span><span className="block text-[11.5px] leading-tight text-fg-3 sm:text-[13px]"><span className="sm:hidden">{x.s}</span><span className="hidden sm:inline">{x.l}</span></span></span>
           </Link>
         ))}
       </div>
@@ -137,8 +137,8 @@ export function Overview() {
           <ul className="divide-y divide-line">
             {o.latest_locations.map((l) => (
               <li key={l.id}><Link to={`/app/mapa?loc=${l.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-surface-2 sm:px-6">
-                <span className="flex min-w-0 items-center gap-3"><Avatar name={l.pet_name} src={l.pet_photo_url} size={36} square /><span><span className="block text-sm font-medium text-fg">{l.pet_name}</span><span className="text-[12.5px] text-fg-3">{dt(l.created_at)} · {ago(l.created_at)}</span></span></span>
-                <span className="flex items-center gap-2"><StatusBadge status={l.precision_level}>Precisão {label("precision", l.precision_level).toLowerCase()}</StatusBadge><ChevronRight className="h-4 w-4 text-fg-3" /></span>
+                <span className="flex min-w-0 items-center gap-3"><Avatar name={l.pet_name} src={l.pet_photo_url} size={36} square /><span className="min-w-0"><span className="block truncate text-sm font-medium text-fg">{l.pet_name}</span><span className="block truncate text-[12.5px] text-fg-3"><span className="hidden sm:inline">{dt(l.created_at)} · </span>{ago(l.created_at)}</span></span></span>
+                <span className="flex shrink-0 items-center gap-2"><StatusBadge status={l.precision_level}><span className="hidden sm:inline">Precisão </span>{label("precision", l.precision_level).toLowerCase()}</StatusBadge><ChevronRight className="h-4 w-4 text-fg-3" /></span>
               </Link></li>
             ))}
           </ul>
@@ -147,6 +147,12 @@ export function Overview() {
       </>)}
     </div>
   );
+}
+
+function PetBadge({ p }: { p: PetRow }) {
+  return p.status === "LOST" ? <Badge tone="danger" icon={<AlertTriangle />}>{g(p.sex, "Perdido")}</Badge>
+    : p.active_tags > 0 ? <Badge tone="success" icon={<ShieldCheck />} className="bg-surface/90">{g(p.sex, "Protegido")}</Badge>
+    : <Badge tone="warning" className="bg-surface/90">Sem tag ativa</Badge>;
 }
 
 function PetGrid({ pets }: { pets: PetRow[] }) {
@@ -160,13 +166,13 @@ function PetGrid({ pets }: { pets: PetRow[] }) {
     <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {pets.map((p) => (
         <li key={p.id}>
-          <Link to={`/app/animais/${p.id}`} className="group block overflow-hidden rounded-2xl border border-line bg-surface shadow-xs transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md">
-            <div className="relative">
-              <PetPhoto src={p.photo_url} name={p.name} className="aspect-[16/10] w-full" />
-              <span className="absolute left-3 top-3">{p.status === "LOST" ? <Badge tone="danger" icon={<AlertTriangle />}>{g(p.sex, "Perdido")}</Badge> : p.active_tags > 0 ? <Badge tone="success" icon={<ShieldCheck />} className="bg-surface/90">{g(p.sex, "Protegido")}</Badge> : <Badge tone="warning" className="bg-surface/90">Sem tag ativa</Badge>}</span>
+          <Link to={`/app/animais/${p.id}`} className="group flex overflow-hidden rounded-2xl border border-line bg-surface shadow-xs transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md sm:block">
+            <div className="relative w-24 shrink-0 sm:w-auto">
+              <PetPhoto src={p.photo_url} name={p.name} className="h-full min-h-24 w-full sm:aspect-[16/10] sm:h-auto sm:min-h-0" />
+              <span className="absolute left-3 top-3 hidden sm:block"><PetBadge p={p} /></span>
             </div>
-            <div className="flex items-center justify-between gap-3 p-4">
-              <span className="min-w-0"><span className="block truncate type-h3 text-fg">{p.name}</span><span className="text-[13px] text-fg-3">{label("species", p.species)}{p.breed ? ` · ${p.breed}` : ""}{full ? ` · última leitura ${ago(p.last_scan_at)}` : ""}</span></span>
+            <div className="flex min-w-0 flex-1 items-center justify-between gap-3 p-4">
+              <span className="min-w-0"><span className="mb-1 block sm:hidden"><PetBadge p={p} /></span><span className="block truncate type-h3 text-fg">{p.name}</span><span className="text-[13px] text-fg-3">{label("species", p.species)}{p.breed ? ` · ${p.breed}` : ""}{full ? ` · última leitura ${ago(p.last_scan_at)}` : ""}</span></span>
               <ChevronRight className="h-5 w-5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
             </div>
           </Link>

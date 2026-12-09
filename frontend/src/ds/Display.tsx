@@ -113,7 +113,7 @@ export function Avatar({ name, src, size = 36, square }: { name?: string | null;
 
 export function Tabs<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode; count?: number }[]; className?: string }) {
   return (
-    <div role="tablist" className={cx("flex gap-1 overflow-x-auto border-b border-line", className)}>
+    <div role="tablist" className={cx("flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", className)}>
       {items.map((t) => (
         <button key={t.value} role="tab" aria-selected={value === t.value} onClick={() => onChange(t.value)}
           className={cx("relative -mb-px flex h-10 shrink-0 items-center gap-2 px-3 text-sm font-semibold transition-colors",

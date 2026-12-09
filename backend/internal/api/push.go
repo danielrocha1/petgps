@@ -212,6 +212,14 @@ func (s *Server) unsubscribePush(c *fiber.Ctx) error {
 func (s *Server) testPush(c *fiber.Ctx) error {
 	p := mustPrincipal(c)
 	ctx := c.UserContext()
+	var devices int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM push_subscriptions ps JOIN notification_preferences np ON np.user_id=ps.user_id
+		WHERE ps.user_id=$1 AND np.push_enabled`, p.UserID).Scan(&devices); err != nil {
+		return err
+	}
+	if devices == 0 {
+		return apiErr(409, "push_not_registered", "nenhum aparelho com notificações ativas nesta conta; desligue e ligue as notificações de novo")
+	}
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return err

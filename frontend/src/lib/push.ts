@@ -25,7 +25,10 @@ export async function pushState(): Promise<PushState> {
   if (Notification.permission === "denied") return "denied";
   const reg = await navigator.serviceWorker.getRegistration("/");
   const sub = await reg?.pushManager.getSubscription();
-  return sub && Notification.permission === "granted" ? "on" : "off";
+  if (!sub || Notification.permission !== "granted") return "off";
+  // o navegador pode estar inscrito sem o servidor saber (outra conta, chave trocada, falha no envio):
+  // reenvia a inscrição para este usuário, sem pedir permissão de novo
+  try { return await enablePush(); } catch { return "off"; }
 }
 
 export async function enablePush(): Promise<PushState> {
