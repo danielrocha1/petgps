@@ -1,6 +1,6 @@
 // Service worker do PETGPS: guarda apenas o "app shell" estático para abrir offline.
 // Nunca armazena respostas da API (dados pessoais e localização).
-const CACHE = "petgps-shell-v3";
+const CACHE = "petgps-shell-v4";
 const SHELL = ["/", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -44,7 +44,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || "",
     icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    badge: "/badge-96.png",
     tag: d.tag || undefined,
     renotify: !!d.tag,
     requireInteraction: d.tag === "location_shared",
