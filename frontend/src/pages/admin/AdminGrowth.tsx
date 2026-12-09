@@ -21,10 +21,10 @@ export function AdminFunnel() {
 // ---------------------------------------------------------------- Cupons e indicações
 
 type Coupon = { id: string; code: string; description: string; kind: string; value: number; max_redemptions: number | null; valid_from: string | null; valid_until: string | null; active: boolean; redemptions: number };
-const KINDS: [string, string][] = [["FREE_MONTHS", "Meses grátis"], ["SETUP_PERCENT", "Desconto % na adesão"], ["SETUP_FIXED", "Desconto em R$ na adesão"], ["RECURRING_PERCENT", "Desconto % na mensalidade"]];
+const KINDS: [string, string][] = [["FREE_MONTHS", "Meses grátis"], ["SETUP_PERCENT", "Desconto % na adesão"], ["SETUP_FIXED", "Desconto em R$ na adesão"], ["RECURRING_PERCENT", "Desconto % na mensalidade"], ["RECURRING_FIXED", "Desconto em R$ por mês"]];
 const effect = (c: Pick<Coupon, "kind" | "value">) =>
   c.kind === "FREE_MONTHS" ? (c.value === 1 ? "1 mês grátis" : `${c.value} meses grátis`)
-  : c.kind === "SETUP_PERCENT" ? `${c.value}% na adesão` : c.kind === "SETUP_FIXED" ? `${brl(c.value)} na adesão` : `${c.value}% na mensalidade`;
+  : c.kind === "SETUP_PERCENT" ? `${c.value}% na adesão` : c.kind === "SETUP_FIXED" ? `${brl(c.value)} na adesão` : c.kind === "RECURRING_FIXED" ? `${brl(c.value)} por mês` : `${c.value}% na mensalidade`;
 
 export function AdminCoupons() {
   const [tab, setTab] = useState<"cupons" | "indicacoes">("cupons");
@@ -76,20 +76,20 @@ function CouponModal({ coupon, onClose, onDone }: { coupon: Coupon | "new" | nul
   const key = coupon === "new" ? "new" : c?.id ?? null;
   if (key && key !== loaded) {
     setLoaded(key);
-    f.setValues(c ? { code: c.code, description: c.description, kind: c.kind, value: c.kind === "SETUP_FIXED" ? (c.value / 100).toFixed(2) : String(c.value),
+    f.setValues(c ? { code: c.code, description: c.description, kind: c.kind, value: c.kind === "SETUP_FIXED" || c.kind === "RECURRING_FIXED" ? (c.value / 100).toFixed(2) : String(c.value),
       max: c.max_redemptions ? String(c.max_redemptions) : "", until: c.valid_until ? c.valid_until.slice(0, 10) : "", active: c.active, limited: !!c.max_redemptions }
       : { code: "", description: "", kind: "FREE_MONTHS", value: "1", max: "", until: "", active: true, limited: false });
   }
   const save = () => f.submit(async () => {
     const v = f.values;
-    const value = v.kind === "SETUP_FIXED" ? Math.round(Number(v.value.replace(",", ".")) * 100) : Number(v.value);
+    const value = v.kind === "SETUP_FIXED" || v.kind === "RECURRING_FIXED" ? Math.round(Number(v.value.replace(",", ".")) * 100) : Number(v.value);
     const body = { code: v.code, description: v.description, kind: v.kind, value, max_redemptions: v.limited && v.max ? Number(v.max) : null,
       valid_until: v.until ? new Date(v.until + "T23:59:59").toISOString() : null, active: v.active };
     if (c) await api.put(`/admin/coupons/${c.id}`, body); else await api.post("/admin/coupons", body);
     toast.success(c ? "Cupom atualizado" : "Cupom criado");
     onDone();
   });
-  const unit = f.values.kind === "FREE_MONTHS" ? "meses (1 a 12)" : f.values.kind === "SETUP_FIXED" ? "R$" : "% (mensalidade: até 90%)";
+  const unit = f.values.kind === "FREE_MONTHS" ? "meses (1 a 12)" : f.values.kind === "SETUP_FIXED" ? "R$" : f.values.kind === "RECURRING_FIXED" ? "R$ por mês" : "% (mensalidade: até 90%)";
   return (
     <Modal open={coupon !== null} onClose={() => { setLoaded(null); onClose(); }} title={c ? `Cupom ${c.code}` : "Novo cupom"}
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button loading={f.busy} onClick={save}>Salvar</Button></>}>
@@ -102,6 +102,7 @@ function CouponModal({ coupon, onClose, onDone }: { coupon: Coupon | "new" | nul
         </div>
         <Input label={`Valor · ${unit}`} required disabled={used} inputMode="decimal" {...f.bind("value")} />
         {f.values.kind === "RECURRING_PERCENT" && <p className="text-[12.5px] text-fg-3">O desconto vale durante toda a assinatura (o valor fica fixo no Mercado Pago). A comissão do parceiro é calculada sobre o valor pago.</p>}
+        {f.values.kind === "RECURRING_FIXED" && <p className="text-[12.5px] text-fg-3">Desconto por mês, durante toda a assinatura: no trimestral a cobrança cai 3× esse valor; no anual, cada mensalidade cai esse valor. A cobrança nunca fica abaixo de R$ 1,00.</p>}
         {f.values.kind === "FREE_MONTHS" && <p className="text-[12.5px] text-fg-3">A primeira mensalidade só é cobrada depois desses meses. A adesão continua sendo cobrada normalmente.</p>}
         <Input label="Descrição" optional placeholder="Aparece para o cliente no lugar do texto automático" {...f.bind("description")} />
         <div className="grid gap-4 sm:grid-cols-2">

@@ -269,6 +269,7 @@ func (s *Server) subscribe(c *fiber.Ctx) error {
 		return errBillingUnavailable
 	}
 	ctx := c.UserContext()
+	r.CouponCode, r.ReferralCode = s.clinicCodeAsReferral(ctx, r.CouponCode, r.ReferralCode)
 	plan, err := s.loadPlanTerms(ctx, r.PlanID)
 	if err != nil {
 		return err

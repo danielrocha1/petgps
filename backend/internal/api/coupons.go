@@ -17,7 +17,7 @@ import (
 
 // ---------------------------------------------------------------- Cupons (admin)
 
-var couponKinds = []string{"FREE_MONTHS", "SETUP_PERCENT", "SETUP_FIXED", "RECURRING_PERCENT"}
+var couponKinds = []string{"FREE_MONTHS", "SETUP_PERCENT", "SETUP_FIXED", "RECURRING_PERCENT", "RECURRING_FIXED"}
 
 type couponIn struct {
 	Code           string     `json:"code"`
@@ -54,6 +54,10 @@ func (in *couponIn) validate() error {
 		}
 	case "SETUP_FIXED":
 		if in.Value < 1 || in.Value > 1_000_000 {
+			v.add("value", "valor inválido")
+		}
+	case "RECURRING_FIXED":
+		if in.Value < 1 || in.Value > 100_000 {
 			v.add("value", "valor inválido")
 		}
 	}
@@ -252,6 +256,14 @@ func (s *Server) buildOffer(ctx context.Context, db pgx.Tx, userID string, plan 
 		case "RECURRING_PERCENT":
 			o.Amount = int(math.Round(float64(o.Amount) * float64(100-value) / 100))
 			o.CouponText = itoa(value) + "% de desconto na mensalidade"
+		case "RECURRING_FIXED":
+			// desconto por mês: no trimestral, 3× por cobrança. O Mercado Pago exige cobrança > 0.
+			off := int(math.Round(float64(value) * monthsOf(plan.Freq, plan.Typ)))
+			o.Amount = o.Amount - off
+			if o.Amount < 100 {
+				o.Amount = 100
+			}
+			o.CouponText = brl(value) + " de desconto por mês"
 		}
 		o.CouponID, o.CouponCode = &id, code
 		if desc != "" {
@@ -276,12 +288,13 @@ func (s *Server) checkCoupon(c *fiber.Ctx) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if code := c.Query("referral_code"); code != "" {
-		if err := s.setReferrer(ctx, tx, mustPrincipal(c).UserID, code); err != nil {
+	couponCode, refCode := s.clinicCodeAsReferral(ctx, c.Query("code"), c.Query("referral_code"))
+	if refCode != "" {
+		if err := s.setReferrer(ctx, tx, mustPrincipal(c).UserID, refCode); err != nil {
 			return err
 		}
 	}
-	o, err := s.buildOffer(ctx, tx, mustPrincipal(c).UserID, plan, c.Query("code"))
+	o, err := s.buildOffer(ctx, tx, mustPrincipal(c).UserID, plan, couponCode)
 	if err != nil {
 		return err
 	}
@@ -355,7 +368,7 @@ func (s *Server) setReferrer(ctx context.Context, tx pgx.Tx, userID, code string
 	var referrer string
 	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE referral_code=$1 AND role='CUSTOMER' AND status='ACTIVE' AND deleted_at IS NULL`, code).Scan(&referrer); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errReferralInvalid
+			return s.setOriginPartner(ctx, tx, userID, code)
 		}
 		return err
 	}
@@ -379,6 +392,44 @@ func (s *Server) setReferrer(ctx context.Context, tx pgx.Tx, userID, code string
 	}
 	_, err := tx.Exec(ctx, `UPDATE users SET referred_by_user_id=$2 WHERE id=$1`, userID, referrer)
 	return err
+}
+
+// setOriginPartner vincula o cliente à clínica/parceiro pelo código dela (sem desconto: serve para
+// saber de onde o cliente veio e para a comissão). Vale só antes da primeira assinatura.
+func (s *Server) setOriginPartner(ctx context.Context, tx pgx.Tx, userID, code string) error {
+	var partnerID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM partners WHERE referral_code=$1 AND status='ACTIVE' AND deleted_at IS NULL`, code).Scan(&partnerID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errReferralInvalid
+		}
+		return err
+	}
+	var current *string
+	var ever bool
+	if err := tx.QueryRow(ctx, `SELECT origin_partner_id, EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND started_at IS NOT NULL) FROM users WHERE id=$1`, userID).
+		Scan(&current, &ever); err != nil {
+		return err
+	}
+	if current != nil {
+		if *current == partnerID {
+			return nil
+		}
+		return &APIError{Status: 422, Code: "partner_already", Message: "sua conta já está vinculada a outra clínica", Fields: map[string]string{"referral_code": "já vinculada a outra clínica"}}
+	}
+	if ever {
+		return &APIError{Status: 422, Code: "referral_late", Message: "o código da clínica vale só para quem ainda não assinou", Fields: map[string]string{"referral_code": "você já assinou antes"}}
+	}
+	_, err := tx.Exec(ctx, `UPDATE users SET origin_partner_id=$2, updated_at=now() WHERE id=$1`, userID, partnerID)
+	return err
+}
+
+// clinicCodeAsReferral: se o cliente digitou o código de uma clínica no campo de cupom, ele vale como indicação.
+func (s *Server) clinicCodeAsReferral(ctx context.Context, coupon, referral string) (string, string) {
+	c := strings.ToUpper(strings.TrimSpace(coupon))
+	if c != "" && strings.TrimSpace(referral) == "" && s.codeIsPartner(ctx, c) {
+		return "", c
+	}
+	return coupon, referral
 }
 
 // myReferral: código, link e prêmios do cliente.

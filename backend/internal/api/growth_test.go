@@ -290,3 +290,69 @@ func TestCouponsAndReferral(t *testing.T) {
 		}
 	}
 }
+
+// Código de clínica no pagamento (campo de indicação ou de cupom) e cupom de desconto fixo por mês.
+func TestClinicCodeAndFixedCoupon(t *testing.T) {
+	e := newEnv(t)
+	adm := e.admin()
+	plans := map[string]string{}
+	for _, code := range []string{"mensal", "trimestral", "anual"} {
+		var id string
+		e.s.DB.QueryRow(e.ctx, `SELECT id FROM subscription_plans WHERE code=$1`, code).Scan(&id)
+		plans[code] = id
+	}
+	sfx := fmt.Sprint(time.Now().UnixNano() % 100000)
+	_, clinicA := e.partner("Clínica A", "VETA"+sfx)
+	_, clinicB := e.partner("Clínica B", "VETB"+sfx)
+
+	// cupom R$ 5 por mês
+	expect(t, adm.do("POST", "/api/admin/coupons", map[string]any{"code": "MENOS5" + sfx, "kind": "RECURRING_FIXED", "value": 0}), 422)
+	expect(t, adm.do("POST", "/api/admin/coupons", map[string]any{"code": "MENOS5" + sfx, "kind": "RECURRING_FIXED", "value": 500}), 201)
+	want := map[string]int{"mensal": 1490, "trimestral": 3490, "anual": 1000}
+	bia, biaID := e.customer()
+	for code, amount := range want {
+		chk := bia.do("GET", "/api/customer/coupons/check?plan_id="+plans[code]+"&code=menos5"+sfx, nil)
+		expect(t, chk, 200)
+		if got := toInt(chk.JSON["amount_cents"]); got != amount {
+			t.Fatalf("%s com R$ 5/mês: %d, esperado %d (%s)", code, got, amount, chk.Body)
+		}
+	}
+
+	// código da clínica no campo de indicação: sem desconto, só vincula (a simulação não grava)
+	chk := bia.do("GET", "/api/customer/coupons/check?plan_id="+plans["mensal"]+"&code=MENOS5"+sfx+"&referral_code=veta"+sfx, nil)
+	expect(t, chk, 200)
+	if toInt(chk.JSON["amount_cents"]) != 1490 || chk.JSON["friend_month"] == true {
+		t.Fatalf("clínica + cupom: %s", chk.Body)
+	}
+	if n := e.count(`SELECT count(*) FROM users WHERE id=$1 AND origin_partner_id IS NOT NULL`, biaID); n != 0 {
+		t.Fatal("a simulação gravou a clínica")
+	}
+	r := bia.do("POST", "/api/customer/subscription", map[string]any{"plan_id": plans["mensal"], "coupon_code": "MENOS5" + sfx, "referral_code": "VETA" + sfx})
+	expect(t, r, 201)
+	if n := e.count(`SELECT count(*) FROM users WHERE id=$1 AND origin_partner_id=$2`, biaID, clinicA); n != 1 {
+		t.Fatal("cliente não vinculado à clínica A")
+	}
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE id=$1 AND partner_id=$2 AND amount_cents=1490`, r.str("id"), clinicA); n != 1 {
+		t.Fatal("assinatura sem a clínica ou sem o desconto")
+	}
+	// outra clínica depois não troca o vínculo
+	expect(t, bia.do("POST", "/api/customer/subscription", map[string]any{"plan_id": plans["mensal"], "referral_code": "VETB" + sfx}), 422)
+
+	// código da clínica digitado no campo de cupom também vale como indicação
+	caio, caioID := e.customer()
+	r = caio.do("POST", "/api/customer/subscription", map[string]any{"plan_id": plans["anual"], "coupon_code": "vetb" + sfx})
+	expect(t, r, 201)
+	if n := e.count(`SELECT count(*) FROM users WHERE id=$1 AND origin_partner_id=$2`, caioID, clinicB); n != 1 {
+		t.Fatal("código de clínica no campo de cupom não vinculou")
+	}
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE id=$1 AND amount_cents=1500 AND coupon_id IS NULL`, r.str("id")); n != 1 {
+		t.Fatal("código de clínica não deve dar desconto")
+	}
+
+	// o Admin conta os clientes de cada clínica
+	list := adm.do("GET", "/api/admin/partners?q=VETA"+sfx, nil)
+	expect(t, list, 200)
+	if items := list.JSON["items"].([]any); len(items) != 1 || toInt(items[0].(map[string]any)["customers"]) != 1 {
+		t.Fatalf("clientes da clínica A: %s", list.Body)
+	}
+}
