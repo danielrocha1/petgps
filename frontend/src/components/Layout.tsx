@@ -221,12 +221,12 @@ function Notifications({ source }: { source: AlertSource }) {
         {urgent > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-bg" aria-hidden />}
       </IconButton>
       {open && (
-        <div role="dialog" aria-label="Notificações" className="absolute right-0 top-full z-50 mt-2 w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-line bg-elevated shadow-lg animate-rise">
+        <div role="dialog" aria-label="Notificações" className="fixed inset-x-3 top-[4.25rem] z-50 overflow-hidden rounded-xl border border-line bg-elevated shadow-lg animate-rise sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[360px]">
           <p className="border-b border-line px-4 py-3 type-h4 text-fg">Notificações</p>
           {items === null ? <div className="p-4"><LoadingState rows={2} /></div> : items.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-fg-3">Tudo em ordem por aqui.</p>
           ) : (
-            <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto">
+            <ul className="max-h-[min(60vh,calc(100dvh-10rem))] divide-y divide-line overflow-y-auto overscroll-contain">
               {items.map((a) => {
                 const body = (
                   <div className={cx("flex gap-3 px-4 py-3 hover:bg-surface-2", fresh.has(a.id) && "bg-surface-2/60")}>
