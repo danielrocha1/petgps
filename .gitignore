@@ -18,3 +18,8 @@ tools/video/filme/check/
 tools/video/filme/shots/*.png
 tools/video/filme/*.mp4
 tools/video/filme/petgps-filme.html
+tools/video/reveillon/audio/
+tools/video/reveillon/check/
+tools/video/reveillon/shots/*.png
+tools/video/reveillon/*.mp4
+tools/video/reveillon/petgps-reveillon.html

@@ -1,0 +1,11 @@
+{
+  "n03": { "text": "Três... dois... um... Feliz Ano Novo!", "voice": "Maria", "rate": "+10%", "pitch": "+10%" },
+  "n08": { "text": "Coragem! Coragem, volta!", "voice": "Maria", "rate": "+5%", "pitch": "+45%" },
+  "n125": { "text": "Para nós, os fogos anunciam um novo começo.", "voice": "Maria", "rate": "-8%" },
+  "n165": { "text": "Para eles, podem ser o começo de um pesadelo.", "voice": "Maria", "rate": "-8%" },
+  "n205": { "text": "Em cada estouro, um coração dispara. E na primeira manhã do ano, muitas famílias acordam com um lugar vazio.", "voice": "Maria", "rate": "-4%" },
+  "n28": { "text": "Calma, amigão... tá tudo bem. Vamos achar sua família.", "voice": "Daniel", "rate": "-12%", "pitch": "-8%" },
+  "n48": { "text": "Filha... acharam o Coragem!", "voice": "Maria", "rate": "-6%", "pitch": "+4%" },
+  "n55": { "text": "Uma pequena identificação pode transformar o pior susto do ano...", "voice": "Maria", "rate": "-8%" },
+  "n595": { "text": "no primeiro abraço do ano.", "voice": "Maria", "rate": "-12%" }
+}
