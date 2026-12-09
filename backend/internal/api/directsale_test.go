@@ -203,3 +203,46 @@ func TestAdminSaleClinicAndCoupons(t *testing.T) {
 		t.Fatalf("resgates: %d", n)
 	}
 }
+
+// Cupom de identificação (VET0001, sem desconto) + cupom de R$ 5 na venda: a lista de cupons conta os clientes.
+func TestSaleTrackingCoupon(t *testing.T) {
+	e := newEnv(t)
+	adm := e.admin()
+	sfx := fmt.Sprint(time.Now().UnixNano() % 100000)
+	vet, menos := "VET"+sfx, "MENOS"+sfx
+	expect(t, adm.do("POST", "/api/admin/coupons", map[string]any{"code": vet, "kind": "TRACKING", "value": 0}), 201)
+	expect(t, adm.do("POST", "/api/admin/coupons", map[string]any{"code": menos, "kind": "RECURRING_FIXED", "value": 500}), 201)
+	var monthly string
+	e.s.DB.QueryRow(e.ctx, `SELECT id FROM subscription_plans WHERE code='mensal'`).Scan(&monthly)
+	pet := map[string]any{"name": "Bidu", "species": "DOG", "sex": "MALE", "profile": map[string]any{"contact_phone": "(21) 98888-3333", "show_whatsapp": true}}
+	email := uniqueEmail("vet")
+	r := adm.do("POST", "/api/admin/sales", map[string]any{"pet": pet, "customer": map[string]any{"name": "Davi Melo", "email": email, "consent_declared": true},
+		"access": "PASSWORD", "password": "senha-balcao-2026", "coupon_codes": []string{vet, menos}})
+	expect(t, r, 201)
+	uid := r.str("customer_id")
+
+	count := func() int {
+		l := adm.do("GET", "/api/admin/coupons", nil)
+		for _, it := range l.JSON["items"].([]any) {
+			if m := it.(map[string]any); m["code"] == vet {
+				return toInt(m["customers"])
+			}
+		}
+		return -1
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("clientes do %s após a venda: %d", vet, n)
+	}
+
+	c := e.client()
+	expect(t, c.do("POST", "/api/auth/login", map[string]any{"email": email, "password": "senha-balcao-2026"}), 200)
+	e.s.DB.Exec(e.ctx, `UPDATE users SET email_verified_at=now() WHERE id=$1`, uid)
+	r = c.do("POST", "/api/customer/subscription", map[string]any{"plan_id": monthly})
+	expect(t, r, 201)
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE id=$1 AND amount_cents=1490`, r.str("id")); n != 1 {
+		t.Fatal("o código de identificação não pode mudar o desconto de R$ 5")
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("cliente contado duas vezes: %d", n)
+	}
+}

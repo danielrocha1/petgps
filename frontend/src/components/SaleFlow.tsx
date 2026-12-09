@@ -7,7 +7,7 @@ import { ApiError, api } from "../lib/api";
 import { useFetch } from "../lib/hooks";
 import { brl, d, label, phoneBR } from "../lib/format";
 import {
-  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, DataTable, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, RadioCards, Select, StatusBadge, cx, useForm, useToast,
+  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, DataTable, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, RadioCards, StatusBadge, cx, useForm, useToast,
 } from "../ds";
 import { PetSaleFields, PetWizardForm, emptyPet, petToApi, type PetInput } from "./PetForm";
 
@@ -63,7 +63,6 @@ function genPassword() {
   return `${WORDS[r[0] % WORDS.length]}-${String(1000 + (r[1] % 9000))}-${WORDS[r[2] % WORDS.length]}`;
 }
 
-type ClinicOpt = { id: string; name: string; referral_code: string; status: string };
 type CouponOpt = { id: string; code: string; description: string; kind: string; value: number; active: boolean; valid_until: string | null };
 const couponEffect = (c: CouponOpt) => c.description || (c.kind === "FREE_MONTHS" ? `${c.value} ${c.value === 1 ? "mês grátis" : "meses grátis"}`
   : c.kind === "RECURRING_FIXED" ? `${brl(c.value)} por mês` : c.kind === "RECURRING_PERCENT" ? `${c.value}% na mensalidade`
@@ -73,18 +72,15 @@ function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChanne
   const [step, setStep] = useState(0);
   // venda direta: clínica de origem e cupons que ficam no cadastro do cliente
   const isAdmin = channel === "admin";
-  const clinics = useFetch<{ items: ClinicOpt[] }>(isAdmin && open ? "/admin/partners?limit=200" : null);
   const couponList = useFetch<{ items: CouponOpt[] }>(isAdmin && open ? "/admin/coupons" : null);
-  const [clinicId, setClinicId] = useState("");
   const [couponCodes, setCouponCodes] = useState<string[]>([]);
   const toggleCoupon = (code: string) => setCouponCodes((cs) => cs.includes(code) ? cs.filter((x) => x !== code) : [...cs, code]);
-  const activeClinics = (clinics.data?.items ?? []).filter((c) => c.status === "ACTIVE");
   const activeCoupons = (couponList.data?.items ?? []).filter((c) => c.active && (!c.valid_until || new Date(c.valid_until) > new Date()));
   const pet = useForm<PetInput>(emptyPet);
   const f = useForm({ tag_code: "", name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const reset = () => { setClinicId(""); setCouponCodes([]); setStep(0); pet.setValues(emptyPet); pet.setErrors({}); f.setValues({ tag_code: "", name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" }); f.setErrors({}); setError(null); };
+  const reset = () => { setCouponCodes([]); setStep(0); pet.setValues(emptyPet); pet.setErrors({}); f.setValues({ tag_code: "", name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" }); f.setErrors({}); setError(null); };
   const close = () => { reset(); onClose(); };
 
   // validação de cada etapa antes de avançar
@@ -121,7 +117,7 @@ function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChanne
         pet: petToApi(pet.values),
         customer: { name: v.name, email: v.email, phone: v.phone || null, consent_declared: v.consent_declared },
         tag_code: v.tag_code.trim(), access: v.access, password: v.access === "PASSWORD" ? v.password : "",
-        ...(isAdmin ? { clinic_id: clinicId, coupon_codes: couponCodes } : {}),
+        ...(isAdmin ? { coupon_codes: couponCodes } : {}),
       });
       const tag = r.tag_display_code ? `Tag ${r.tag_display_code} ativada. ` : "";
       const msg = v.access === "PASSWORD" ? `${tag}${v.name.split(" ")[0]} já pode entrar com o e-mail e a senha.` : `${tag}Convite enviado para ${v.email}.`;
@@ -196,13 +192,10 @@ function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChanne
             </div>
           )}
           {isAdmin && (
-            <div className="space-y-3 rounded-xl border border-line p-4">
-              <Select label="Clínica de origem" optional value={clinicId} onChange={(e) => setClinicId(e.target.value)} error={f.errors.clinic_id}
-                hint="De onde o cliente veio. Ele conta para essa clínica e continua aparecendo nas suas vendas."
-                options={[["", "Nenhuma (venda direta)"], ...activeClinics.map((c): [string, string] => [c.id, `${c.name} · ${c.referral_code}`])]} />
+            <div className="rounded-xl border border-line p-4">
               <fieldset>
-                <legend className="text-[13px] font-semibold text-fg">Cupons de desconto <span className="font-normal text-fg-3">(opcional)</span></legend>
-                <p className="mt-0.5 text-[12.5px] text-fg-3">Ficam no cadastro do cliente e são aplicados sozinhos quando ele assinar. Pode marcar mais de um.</p>
+                <legend className="text-[13px] font-semibold text-fg">Cupons <span className="font-normal text-fg-3">(opcional)</span></legend>
+                <p className="mt-0.5 text-[12.5px] text-fg-3">Marque o cupom da clínica de onde o cliente veio (ex.: VET0001) e, se quiser, cupons de desconto. Ficam no cadastro dele e entram sozinhos quando ele assinar.</p>
                 {f.errors.coupon_codes && <p className="mt-1 text-[12.5px] text-danger">{f.errors.coupon_codes}</p>}
                 <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                   {activeCoupons.length === 0 && <p className="text-[13px] text-fg-3">{couponList.loading ? "Carregando cupons…" : "Nenhum cupom ativo. Crie em Crescimento › Cupons."}</p>}
@@ -220,7 +213,7 @@ function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChanne
               <li>Dono: <b className="text-fg">{v.name || "—"}</b> · {v.email || "—"}</li>
               <li>{v.tag_code.trim() ? <>Tag <span className="font-mono text-fg">{v.tag_code.trim()}</span> será ativada</> : "Sem tag agora: ative depois, na página da venda"}</li>
               <li>{v.access === "PASSWORD" ? "Acesso com a senha definida agora" : "Convite por e-mail para criar a senha"}</li>
-              {isAdmin && <li>Origem: <b className="text-fg">{activeClinics.find((c) => c.id === clinicId)?.name ?? "venda direta"}</b>{couponCodes.length ? <> · Cupons: <b className="text-fg">{couponCodes.join(", ")}</b></> : null}</li>}
+              {isAdmin && couponCodes.length > 0 && <li>Cupons: <b className="text-fg">{couponCodes.join(", ")}</b></li>}
             </ul>
           </div>
         </div>

@@ -163,7 +163,7 @@ export function SubscriptionPage() {
           <Card className="mt-4">
             <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               <Input label="Cupom de desconto" optional value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} error={codeErr.coupon} placeholder="Ex.: BEMVINDO" />
-              <Input label="Código de indicação" optional value={friend} onChange={(e) => setFriend(e.target.value.toUpperCase())} error={codeErr.friend} hint="Da clínica que te indicou, ou de um amigo (amigo dá o 1º mês grátis)" placeholder="Ex.: VET0001" />
+              <Input label="Código de um amigo" optional value={friend} onChange={(e) => setFriend(e.target.value.toUpperCase())} error={codeErr.friend} hint="Quem foi indicado ganha o 1º mês grátis" />
               <Button variant="outline" loading={applying} onClick={applyCodes} className="sm:mb-[22px]">Aplicar</Button>
             </div>
           </Card>

@@ -20,10 +20,10 @@ export function AdminFunnel() {
 
 // ---------------------------------------------------------------- Cupons e indicações
 
-type Coupon = { id: string; code: string; description: string; kind: string; value: number; max_redemptions: number | null; valid_from: string | null; valid_until: string | null; active: boolean; redemptions: number };
-const KINDS: [string, string][] = [["FREE_MONTHS", "Meses grátis"], ["SETUP_PERCENT", "Desconto % na adesão"], ["SETUP_FIXED", "Desconto em R$ na adesão"], ["RECURRING_PERCENT", "Desconto % na mensalidade"], ["RECURRING_FIXED", "Desconto em R$ por mês"]];
+type Coupon = { id: string; code: string; description: string; kind: string; value: number; max_redemptions: number | null; valid_from: string | null; valid_until: string | null; active: boolean; redemptions: number; customers?: number };
+const KINDS: [string, string][] = [["TRACKING", "Só identificação (sem desconto)"], ["FREE_MONTHS", "Meses grátis"], ["SETUP_PERCENT", "Desconto % na adesão"], ["SETUP_FIXED", "Desconto em R$ na adesão"], ["RECURRING_PERCENT", "Desconto % na mensalidade"], ["RECURRING_FIXED", "Desconto em R$ por mês"]];
 const effect = (c: Pick<Coupon, "kind" | "value">) =>
-  c.kind === "FREE_MONTHS" ? (c.value === 1 ? "1 mês grátis" : `${c.value} meses grátis`)
+  c.kind === "TRACKING" ? "sem desconto" : c.kind === "FREE_MONTHS" ? (c.value === 1 ? "1 mês grátis" : `${c.value} meses grátis`)
   : c.kind === "SETUP_PERCENT" ? `${c.value}% na adesão` : c.kind === "SETUP_FIXED" ? `${brl(c.value)} na adesão` : c.kind === "RECURRING_FIXED" ? `${brl(c.value)} por mês` : `${c.value}% na mensalidade`;
 
 export function AdminCoupons() {
@@ -55,7 +55,7 @@ function CouponList() {
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2"><b className="font-mono text-fg">{c.code}</b><Badge tone="accent">{effect(c)}</Badge>{!c.active && <Badge>Inativo</Badge>}
                   {c.valid_until && new Date(c.valid_until) < new Date() && <Badge tone="warning">Vencido</Badge>}</span>
-                <span className="mt-0.5 block text-[12.5px] text-fg-3">{c.description || "Sem descrição"} · {c.redemptions}{c.max_redemptions ? ` de ${c.max_redemptions}` : ""} uso(s){c.valid_until ? ` · até ${d(c.valid_until)}` : ""}</span>
+                <span className="mt-0.5 block text-[12.5px] text-fg-3">{c.description || "Sem descrição"} · <b className="text-fg-2">{c.customers ?? c.redemptions} cliente(s)</b> · {c.redemptions}{c.max_redemptions ? ` de ${c.max_redemptions}` : ""} assinatura(s){c.valid_until ? ` · até ${d(c.valid_until)}` : ""}</span>
               </span>
               <Button size="sm" variant="ghost" aria-label="Editar" onClick={() => setEdit(c)}><Pencil className="h-4 w-4" /></Button>
             </li>
@@ -82,7 +82,7 @@ function CouponModal({ coupon, onClose, onDone }: { coupon: Coupon | "new" | nul
   }
   const save = () => f.submit(async () => {
     const v = f.values;
-    const value = v.kind === "SETUP_FIXED" || v.kind === "RECURRING_FIXED" ? Math.round(Number(v.value.replace(",", ".")) * 100) : Number(v.value);
+    const value = v.kind === "TRACKING" ? 0 : v.kind === "SETUP_FIXED" || v.kind === "RECURRING_FIXED" ? Math.round(Number(v.value.replace(",", ".")) * 100) : Number(v.value);
     const body = { code: v.code, description: v.description, kind: v.kind, value, max_redemptions: v.limited && v.max ? Number(v.max) : null,
       valid_until: v.until ? new Date(v.until + "T23:59:59").toISOString() : null, active: v.active };
     if (c) await api.put(`/admin/coupons/${c.id}`, body); else await api.post("/admin/coupons", body);
@@ -100,7 +100,9 @@ function CouponModal({ coupon, onClose, onDone }: { coupon: Coupon | "new" | nul
           <Input label="Código" required disabled={used} value={f.values.code} onChange={(e) => f.set("code", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} error={f.errors.code} placeholder="BEMVINDO" />
           <Select label="Tipo" disabled={used} options={KINDS} {...f.bind("kind")} />
         </div>
-        <Input label={`Valor · ${unit}`} required disabled={used} inputMode="decimal" {...f.bind("value")} />
+        {f.values.kind === "TRACKING"
+          ? <p className="text-[12.5px] text-fg-3">Não dá desconto: serve só para saber de onde o cliente veio (ex.: VET0001 para uma clínica). A contagem de clientes aparece na lista de cupons.</p>
+          : <Input label={`Valor · ${unit}`} required disabled={used} inputMode="decimal" {...f.bind("value")} />}
         {f.values.kind === "RECURRING_PERCENT" && <p className="text-[12.5px] text-fg-3">O desconto vale durante toda a assinatura (o valor fica fixo no Mercado Pago). A comissão do parceiro é calculada sobre o valor pago.</p>}
         {f.values.kind === "RECURRING_FIXED" && <p className="text-[12.5px] text-fg-3">Desconto por mês, durante toda a assinatura: no trimestral a cobrança cai 3× esse valor; no anual, cada mensalidade cai esse valor. A cobrança nunca fica abaixo de R$ 1,00.</p>}
         {f.values.kind === "FREE_MONTHS" && <p className="text-[12.5px] text-fg-3">A primeira mensalidade só é cobrada depois desses meses. A adesão continua sendo cobrada normalmente.</p>}

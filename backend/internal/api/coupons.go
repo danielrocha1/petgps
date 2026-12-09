@@ -17,7 +17,7 @@ import (
 
 // ---------------------------------------------------------------- Cupons (admin)
 
-var couponKinds = []string{"FREE_MONTHS", "SETUP_PERCENT", "SETUP_FIXED", "RECURRING_PERCENT", "RECURRING_FIXED"}
+var couponKinds = []string{"FREE_MONTHS", "SETUP_PERCENT", "SETUP_FIXED", "RECURRING_PERCENT", "RECURRING_FIXED", "TRACKING"}
 
 type couponIn struct {
 	Code           string     `json:"code"`
@@ -60,6 +60,8 @@ func (in *couponIn) validate() error {
 		if in.Value < 1 || in.Value > 100_000 {
 			v.add("value", "valor inválido")
 		}
+	case "TRACKING":
+		in.Value = 0 // só identifica a origem do cliente
 	}
 	if in.MaxRedemptions != nil && *in.MaxRedemptions < 1 {
 		v.add("max_redemptions", "mínimo 1")
@@ -73,7 +75,9 @@ func (in *couponIn) validate() error {
 var couponCodeRe = regexp.MustCompile(`^[A-Z0-9]{3,20}$`)
 
 const couponCols = `c.id, c.code, c.description, c.kind, c.value, c.max_redemptions, c.valid_from, c.valid_until, c.active, c.created_at,
-	(SELECT count(*) FROM coupon_redemptions r JOIN subscriptions s ON s.id=r.subscription_id WHERE r.coupon_id=c.id AND s.status<>'EXPIRED') AS redemptions`
+	(SELECT count(*) FROM coupon_redemptions r JOIN subscriptions s ON s.id=r.subscription_id WHERE r.coupon_id=c.id AND s.status<>'EXPIRED') AS redemptions,
+	(SELECT count(*) FROM (SELECT cc.user_id FROM customer_coupons cc WHERE cc.coupon_id=c.id
+		UNION SELECT r.user_id FROM coupon_redemptions r JOIN subscriptions s ON s.id=r.subscription_id WHERE r.coupon_id=c.id AND s.status<>'EXPIRED') u) AS customers`
 
 func (s *Server) adminCoupons(c *fiber.Ctx) error {
 	items, err := s.queryList(c.UserContext(), `SELECT `+couponCols+` FROM coupons c ORDER BY c.active DESC, c.created_at DESC LIMIT 500`)
@@ -292,6 +296,8 @@ func (s *Server) buildOffer(ctx context.Context, db pgx.Tx, userID string, plan 
 		case "RECURRING_PERCENT":
 			o.Amount = int(math.Round(float64(o.Amount) * float64(100-value) / 100))
 			text = itoa(value) + "% de desconto na mensalidade"
+		case "TRACKING":
+			text = "código " + code // sem desconto: só registra de onde o cliente veio
 		case "RECURRING_FIXED":
 			// desconto por mês: no trimestral, 3× por cobrança
 			o.Amount -= int(math.Round(float64(value) * monthsOf(plan.Freq, plan.Typ)))
