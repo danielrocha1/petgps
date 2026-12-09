@@ -37,7 +37,7 @@ func (r *newCustomerReq) validate() error {
 // directCustomer garante que o usuário é um tutor ativo da venda direta (sem parceiro de origem).
 func (s *Server) directCustomer(c *fiber.Ctx, id string) error {
 	var ok bool
-	err := s.DB.QueryRow(c.UserContext(), `SELECT true FROM users WHERE id=$1 AND role='CUSTOMER' AND origin_partner_id IS NULL AND deleted_at IS NULL`, id).Scan(&ok)
+	err := s.DB.QueryRow(c.UserContext(), `SELECT true FROM users WHERE id=$1 AND role='CUSTOMER' AND (origin_partner_id IS NULL OR sold_directly) AND deleted_at IS NULL`, id).Scan(&ok)
 	return notFoundIf(err)
 }
 
@@ -59,6 +59,9 @@ func (s *Server) adminCreateCustomer(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if _, err := s.DB.Exec(ctx, `UPDATE users SET sold_directly=true WHERE id=$1`, userID); err != nil {
+		return err
+	}
 	if err := s.sendInvite(ctx, userID, r.Email, r.Name, directSaleSender, "customer_invite"); err != nil {
 		return err
 	}
@@ -67,7 +70,7 @@ func (s *Server) adminCreateCustomer(c *fiber.Ctx) error {
 }
 
 func (s *Server) adminCustomers(c *fiber.Ctx) error {
-	return s.listSaleCustomers(c, "u.origin_partner_id IS NULL")
+	return s.listSaleCustomers(c, "(u.origin_partner_id IS NULL OR u.sold_directly)")
 }
 
 func (s *Server) adminGetCustomer(c *fiber.Ctx) error {
@@ -132,7 +135,7 @@ func (s *Server) adminActivateTag(c *fiber.Ctx) error {
 	ctx := c.UserContext()
 	var ownerID string
 	err := s.DB.QueryRow(ctx, `SELECT p.owner_id FROM pets p JOIN users u ON u.id=p.owner_id
-		WHERE p.id=$1 AND p.deleted_at IS NULL AND u.role='CUSTOMER' AND u.origin_partner_id IS NULL AND u.deleted_at IS NULL`, r.PetID).Scan(&ownerID)
+		WHERE p.id=$1 AND p.deleted_at IS NULL AND u.role='CUSTOMER' AND (u.origin_partner_id IS NULL OR u.sold_directly) AND u.deleted_at IS NULL`, r.PetID).Scan(&ownerID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errNotFound
 	}
@@ -268,6 +271,9 @@ func (s *Server) createSale(c *fiber.Ctx, partnerID *string, sender string) erro
 		TagCode  string         `json:"tag_code"`
 		Access   string         `json:"access"` // INVITE | PASSWORD
 		Password string         `json:"password"`
+		// só na venda direta (admin): clínica de origem e cupons para a assinatura
+		ClinicID    string   `json:"clinic_id"`
+		CouponCodes []string `json:"coupon_codes"`
 	}
 	if err := bind(c, &r); err != nil {
 		return err
@@ -284,6 +290,15 @@ func (s *Server) createSale(c *fiber.Ctx, partnerID *string, sender string) erro
 		if err := security.ValidatePassword(r.Password); err != nil {
 			v.add("password", err.Error())
 		}
+	}
+	if partnerID != nil && (r.ClinicID != "" || len(r.CouponCodes) > 0) {
+		v.add("clinic_id", "a clínica não escolhe clínica de origem nem cupons")
+	}
+	if r.ClinicID != "" && !uuidRe.MatchString(r.ClinicID) {
+		v.add("clinic_id", "clínica inválida")
+	}
+	if len(r.CouponCodes) > 5 {
+		v.add("coupon_codes", "no máximo 5 cupons")
 	}
 	if err := v.err(); err != nil {
 		return err
@@ -303,9 +318,43 @@ func (s *Server) createSale(c *fiber.Ctx, partnerID *string, sender string) erro
 		return err
 	}
 	defer tx.Rollback(ctx)
-	userID, err := s.createUserTx(ctx, tx, r.Customer.Name, r.Customer.Email, hash, r.Customer.Phone, "CUSTOMER", partnerID, c)
+	origin := partnerID
+	if partnerID == nil && r.ClinicID != "" {
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT true FROM partners WHERE id=$1 AND status='ACTIVE' AND deleted_at IS NULL`, r.ClinicID).Scan(&ok); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return &APIError{Status: 422, Code: "validation", Message: "clínica não encontrada ou inativa", Fields: map[string]string{"clinic_id": "clínica inválida"}}
+			}
+			return err
+		}
+		origin = &r.ClinicID
+	}
+	userID, err := s.createUserTx(ctx, tx, r.Customer.Name, r.Customer.Email, hash, r.Customer.Phone, "CUSTOMER", origin, c)
 	if err != nil {
 		return prefixFields(err, "customer.")
+	}
+	if partnerID == nil {
+		if _, err := tx.Exec(ctx, `UPDATE users SET sold_directly=true WHERE id=$1`, userID); err != nil {
+			return err
+		}
+	}
+	coupons := 0
+	seen := map[string]bool{}
+	for _, raw := range r.CouponCodes {
+		code := strings.ToUpper(strings.TrimSpace(raw))
+		if code == "" || seen[code] {
+			continue
+		}
+		seen[code] = true
+		tag, err := tx.Exec(ctx, `INSERT INTO customer_coupons(user_id, coupon_id, assigned_by)
+			SELECT $1, c.id, $3 FROM coupons c WHERE c.code=$2 AND c.active AND (c.valid_until IS NULL OR c.valid_until > now())`, userID, code, mustPrincipal(c).UserID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return &APIError{Status: 422, Code: "coupon_invalid", Message: "cupom " + code + " inválido ou expirado", Fields: map[string]string{"coupon_codes": "cupom " + code + " inválido ou expirado"}}
+		}
+		coupons++
 	}
 	petID, err := s.insertPet(ctx, tx, userID, partnerID, r.Pet)
 	if err != nil {
@@ -344,7 +393,7 @@ func (s *Server) createSale(c *fiber.Ctx, partnerID *string, sender string) erro
 	if partnerID != nil {
 		action = "partner.sale_created"
 	}
-	s.audit(c, tx, action, "user", userID, map[string]any{"pet_id": petID, "access": r.Access, "tag": display != ""})
+	s.audit(c, tx, action, "user", userID, map[string]any{"pet_id": petID, "access": r.Access, "tag": display != "", "clinic_id": r.ClinicID, "coupons": coupons})
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}

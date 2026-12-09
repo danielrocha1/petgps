@@ -1,6 +1,10 @@
 package api
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+	"time"
+)
 
 func TestPublicSignupClosedByDefault(t *testing.T) {
 	e := newEnv(t)
@@ -140,4 +144,62 @@ func TestPartnerSaleWizard(t *testing.T) {
 	// tutor comum não vende
 	tutor, _ := e.customer()
 	expect(t, tutor.do("POST", "/api/partner/sales", map[string]any{"pet": pet, "customer": cust(), "access": "INVITE"}), 403)
+}
+
+// Venda direta com clínica de origem e cupons no cadastro: aplicados sozinhos na assinatura.
+func TestAdminSaleClinicAndCoupons(t *testing.T) {
+	e := newEnv(t)
+	adm := e.admin()
+	sfx := fmt.Sprint(time.Now().UnixNano() % 100000)
+	_, clinicID := e.partner("Clínica Origem", "VETO"+sfx)
+	expect(t, adm.do("POST", "/api/admin/coupons", map[string]any{"code": "CINCO" + sfx, "kind": "RECURRING_FIXED", "value": 500}), 201)
+	expect(t, adm.do("POST", "/api/admin/coupons", map[string]any{"code": "MES" + sfx, "kind": "FREE_MONTHS", "value": 1}), 201)
+	var monthly string
+	e.s.DB.QueryRow(e.ctx, `SELECT id FROM subscription_plans WHERE code='mensal'`).Scan(&monthly)
+	pet := map[string]any{"name": "Mel", "species": "DOG", "sex": "FEMALE", "profile": map[string]any{"contact_phone": "(21) 98888-2222", "show_whatsapp": true}}
+	email := uniqueEmail("origem")
+	cust := map[string]any{"name": "Carla Dias", "email": email, "consent_declared": true}
+
+	// cupom inexistente desfaz a venda
+	expect(t, adm.do("POST", "/api/admin/sales", map[string]any{"pet": pet, "customer": cust, "access": "PASSWORD", "password": "senha-balcao-2026",
+		"clinic_id": clinicID, "coupon_codes": []string{"NAOEXISTE" + sfx}}), 422)
+	if n := e.count(`SELECT count(*) FROM users WHERE email=$1`, email); n != 0 {
+		t.Fatal("venda com cupom inválido não deveria criar o tutor")
+	}
+
+	r := adm.do("POST", "/api/admin/sales", map[string]any{"pet": pet, "customer": cust, "access": "PASSWORD", "password": "senha-balcao-2026",
+		"clinic_id": clinicID, "coupon_codes": []string{"cinco" + sfx, "MES" + sfx, "CINCO" + sfx}})
+	expect(t, r, 201)
+	uid := r.str("customer_id")
+	if n := e.count(`SELECT count(*) FROM users WHERE id=$1 AND origin_partner_id=$2 AND sold_directly`, uid, clinicID); n != 1 {
+		t.Fatal("cliente sem a clínica de origem")
+	}
+	if n := e.count(`SELECT count(*) FROM customer_coupons WHERE user_id=$1`, uid); n != 2 {
+		t.Fatalf("cupons vinculados: %d", n)
+	}
+	// continua nas vendas do admin e conta para a clínica
+	expect(t, adm.do("GET", "/api/admin/customers/"+uid, nil), 200)
+	list := adm.do("GET", "/api/admin/partners?q=VETO"+sfx, nil)
+	if items := list.JSON["items"].([]any); len(items) != 1 || toInt(items[0].(map[string]any)["customers"]) != 1 {
+		t.Fatalf("clientes da clínica: %s", list.Body)
+	}
+
+	// o cliente assina: os dois cupons entram sozinhos
+	c := e.client()
+	expect(t, c.do("POST", "/api/auth/login", map[string]any{"email": email, "password": "senha-balcao-2026"}), 200)
+	e.s.DB.Exec(e.ctx, `UPDATE users SET email_verified_at=now() WHERE id=$1`, uid)
+	chk := c.do("GET", "/api/customer/coupons/check?plan_id="+monthly, nil)
+	expect(t, chk, 200)
+	if toInt(chk.JSON["amount_cents"]) != 1490 || toInt(chk.JSON["free_months"]) != 1 {
+		t.Fatalf("oferta com cupons da venda: %s", chk.Body)
+	}
+	r = c.do("POST", "/api/customer/subscription", map[string]any{"plan_id": monthly})
+	expect(t, r, 201)
+	sub := r.str("id")
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE id=$1 AND amount_cents=1490 AND free_months=1 AND partner_id=$2`, sub, clinicID); n != 1 {
+		t.Fatal("assinatura sem os descontos ou sem a clínica")
+	}
+	if n := e.count(`SELECT count(*) FROM coupon_redemptions WHERE subscription_id=$1`, sub); n != 2 {
+		t.Fatalf("resgates: %d", n)
+	}
 }

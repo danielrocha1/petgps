@@ -169,8 +169,9 @@ type offer struct {
 	CouponMonths    int     // ...dos quais pelo cupom
 	FriendMonth     bool    // 1 mês por ter sido indicado
 	CreditMonths    int     // meses de crédito de quem indicou (prêmios acumulados)
-	CouponID        *string // cupom aplicado
-	CouponCode      string
+	CouponID        *string  // primeiro cupom aplicado (snapshot na assinatura)
+	CouponIDs       []string // todos os cupons aplicados (resgates)
+	CouponCode      string   // códigos aplicados, separados por " + "
 	CouponText      string
 	rewardIDs       []string
 }
@@ -218,7 +219,37 @@ func (s *Server) buildOffer(ctx context.Context, db pgx.Tx, userID string, plan 
 	o.CreditMonths = len(o.rewardIDs)
 	o.FreeMonths += o.CreditMonths
 
+	// cupons vinculados ao cadastro na venda (aplicados sozinhos) + o cupom digitado pelo cliente
+	type cand struct {
+		code  string
+		typed bool
+	}
+	var codes []cand
+	arows, err := db.Query(ctx, `SELECT c.code FROM customer_coupons cc JOIN coupons c ON c.id=cc.coupon_id WHERE cc.user_id=$1 ORDER BY cc.created_at, c.code`, userID)
+	if err != nil {
+		return o, err
+	}
+	for arows.Next() {
+		var code string
+		if err := arows.Scan(&code); err != nil {
+			arows.Close()
+			return o, err
+		}
+		codes = append(codes, cand{code, false})
+	}
+	arows.Close()
 	if code := strings.ToUpper(strings.TrimSpace(couponCode)); code != "" {
+		dup := false
+		for _, c := range codes {
+			dup = dup || c.code == code
+		}
+		if !dup {
+			codes = append(codes, cand{code, true})
+		}
+	}
+	var texts, applied []string
+	for _, cd := range codes {
+		code := cd.code
 		var id, kind, desc string
 		var value int
 		var max *int
@@ -229,47 +260,59 @@ func (s *Server) buildOffer(ctx context.Context, db pgx.Tx, userID string, plan 
 			FROM coupons c WHERE c.code=$1 AND c.active AND (c.valid_from IS NULL OR c.valid_from <= now()) AND (c.valid_until IS NULL OR c.valid_until > now())`,
 			code, userID).Scan(&id, &kind, &value, &desc, &max, &used, &mine)
 		if errors.Is(err, pgx.ErrNoRows) || mine > 0 || (max != nil && used >= *max) {
+			if !cd.typed {
+				continue // cupom da venda que venceu ou já foi usado: só deixa de valer
+			}
 			return o, errCouponInvalid
 		}
 		if err != nil {
 			return o, err
 		}
+		var text string
 		switch kind {
 		case "FREE_MONTHS":
-			o.CouponMonths = value
+			o.CouponMonths += value
 			o.FreeMonths += value
-			o.CouponText = plural(value, "mês grátis", "meses grátis")
-		case "SETUP_PERCENT":
+			text = plural(value, "mês grátis", "meses grátis")
+		case "SETUP_PERCENT", "SETUP_FIXED":
 			if o.Setup == 0 {
+				if !cd.typed {
+					continue
+				}
 				return o, &APIError{Status: 422, Code: "coupon_not_applicable", Message: "este cupom é de desconto na adesão, que já foi paga",
 					Fields: map[string]string{"coupon_code": "a adesão já foi paga"}}
 			}
-			o.Setup = int(math.Round(float64(o.Setup) * float64(100-value) / 100))
-			o.CouponText = itoa(value) + "% de desconto na adesão"
-		case "SETUP_FIXED":
-			if o.Setup == 0 {
-				return o, &APIError{Status: 422, Code: "coupon_not_applicable", Message: "este cupom é de desconto na adesão, que já foi paga",
-					Fields: map[string]string{"coupon_code": "a adesão já foi paga"}}
+			if kind == "SETUP_PERCENT" {
+				o.Setup = int(math.Round(float64(o.Setup) * float64(100-value) / 100))
+				text = itoa(value) + "% de desconto na adesão"
+			} else {
+				o.Setup = max0(o.Setup - value)
+				text = brl(value) + " de desconto na adesão"
 			}
-			o.Setup = max0(o.Setup - value)
-			o.CouponText = brl(value) + " de desconto na adesão"
 		case "RECURRING_PERCENT":
 			o.Amount = int(math.Round(float64(o.Amount) * float64(100-value) / 100))
-			o.CouponText = itoa(value) + "% de desconto na mensalidade"
+			text = itoa(value) + "% de desconto na mensalidade"
 		case "RECURRING_FIXED":
-			// desconto por mês: no trimestral, 3× por cobrança. O Mercado Pago exige cobrança > 0.
-			off := int(math.Round(float64(value) * monthsOf(plan.Freq, plan.Typ)))
-			o.Amount = o.Amount - off
-			if o.Amount < 100 {
-				o.Amount = 100
-			}
-			o.CouponText = brl(value) + " de desconto por mês"
+			// desconto por mês: no trimestral, 3× por cobrança
+			o.Amount -= int(math.Round(float64(value) * monthsOf(plan.Freq, plan.Typ)))
+			text = brl(value) + " de desconto por mês"
 		}
-		o.CouponID, o.CouponCode = &id, code
 		if desc != "" {
-			o.CouponText = desc
+			text = desc
 		}
+		if o.CouponID == nil {
+			o.CouponID = &id
+		}
+		o.CouponIDs = append(o.CouponIDs, id)
+		applied = append(applied, code)
+		texts = append(texts, text)
 	}
+	// o Mercado Pago exige cobrança > 0
+	if o.Amount < 100 {
+		o.Amount = 100
+	}
+	o.CouponCode = strings.Join(applied, " + ")
+	o.CouponText = strings.Join(texts, " + ")
 	if o.FreeMonths > 12 {
 		o.FreeMonths = 12
 	}

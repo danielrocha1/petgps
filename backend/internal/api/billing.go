@@ -313,8 +313,8 @@ func (s *Server) subscribe(c *fiber.Ctx) error {
 		p.UserID, r.PlanID, o.Amount, plan.Freq, plan.Typ, plan.Commit, plan.MaxPets, o.Setup, o.CouponID, o.ListAmount, o.FreeMonths, firstCharge).Scan(&subID); err != nil {
 		return err
 	}
-	if o.CouponID != nil {
-		if _, err := tx.Exec(ctx, `INSERT INTO coupon_redemptions(coupon_id, user_id, subscription_id) VALUES ($1,$2,$3)`, *o.CouponID, p.UserID, subID); err != nil {
+	for _, cid := range o.CouponIDs {
+		if _, err := tx.Exec(ctx, `INSERT INTO coupon_redemptions(coupon_id, user_id, subscription_id) VALUES ($1,$2,$3)`, cid, p.UserID, subID); err != nil {
 			return err
 		}
 	}
