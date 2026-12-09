@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { homeFor, useAuth, type Me } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { ago, label } from "../lib/format";
+import { PushPrompt } from "./PushPrompt";
 import { Avatar, Breadcrumb, Drawer, ErrorBoundary, ErrorState, IconButton, Kbd, LoadingState, Logo, Menu, Tooltip, cx } from "../ds";
 
 export type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; perm?: string; end?: boolean; paid?: boolean };
@@ -104,6 +105,7 @@ export function PanelLayout({ area, home, groups, bottomNav, search, loadAlerts,
         <Header crumbs={crumbs} search={search} loadAlerts={loadAlerts} profilePath={profilePath} onMenu={() => setDrawer(true)} theme={themeCtl.theme} toggleTheme={themeCtl.toggle} />
         <main id="conteudo" tabIndex={-1} className={cx("w-full flex-1 px-4 pb-28 pt-6 focus:outline-none sm:px-6 lg:px-8 lg:pb-12", width === "wide" ? "mx-auto max-w-[1440px]" : "mx-auto max-w-5xl")}>
           <ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary>
+          {me?.role === "CUSTOMER" && <PushPrompt />}
         </main>
       </div>
 
