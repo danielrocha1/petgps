@@ -4,8 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://petgps-api-v4pu.onrender.com/api/:path*" },
-    { "source": "/media/:path*", "destination": "https://petgps-api-v4pu.onrender.com/media/:path*" },
+    { "source": "/api/(.*)", "destination": "https://petgps-api-v4pu.onrender.com/api/$1" },
+    { "source": "/media/(.*)", "destination": "https://petgps-api-v4pu.onrender.com/media/$1" },
     { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ],
   "headers": [

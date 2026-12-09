@@ -407,7 +407,7 @@ export function ProfilePage() {
       {tab === "perfil" && (
         <Card>
           <CardHeader title="Dados pessoais" description="Usados para contato e avisos sobre a conta." />
-          <form onSubmit={(e) => { e.preventDefault(); prof.submit(async () => { await api.patch("/me/", { name: prof.values.name, phone: prof.values.phone || null }); await refresh(); toast.success("Dados atualizados"); }); }} className="space-y-4">
+          <form onSubmit={(e) => { e.preventDefault(); prof.submit(async () => { await api.patch("/me", { name: prof.values.name, phone: prof.values.phone || null }); await refresh(); toast.success("Dados atualizados"); }); }} className="space-y-4">
             {prof.error && <Alert tone="danger">{prof.error}</Alert>}
             <Input label="E-mail" value={me?.email ?? ""} disabled hint={me?.email_verified ? "Confirmado" : "Ainda não confirmado"} />
             <Input label="Nome completo" required {...prof.bind("name")} />

@@ -30,7 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
     for (let i = 0; ; i++) {
       try {
-        setMe(await api.get<Me>("/me/"));
+        setMe(await api.get<Me>("/me"));
         break;
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) { setMe(null); break; }
