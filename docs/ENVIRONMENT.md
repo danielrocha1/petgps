@@ -22,6 +22,8 @@ Modelo completo em `.env.example`. Em `APP_ENV=production` a API **se recusa a s
 | `MP_BASE_URL` | — | https://api.mercadopago.com | |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | não | — | WhatsApp Cloud API. Sem eles, o canal fica desativado |
 | `WHATSAPP_TEMPLATE_LANG` | — | pt_BR | idioma dos templates aprovados |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | não | gerado | chaves de Web Push. Sem elas, a API gera um par na primeira vez e guarda em `app_settings.vapid_keys` (privada cifrada com `SECRET_KEY`; trocar o `SECRET_KEY` exige reinscrever os aparelhos) |
+| `VAPID_SUBSCRIBER` | — | nao-responda@petgps.com.br | contato exigido pelo VAPID (e-mail ou URL https) |
 | `STORAGE_DRIVER` | — | local | `s3` em produção (ou `local` + `ALLOW_LOCAL_STORAGE=true`) |
 | `STORAGE_LOCAL_DIR` | — | ./data/uploads | diretório das fotos no modo local |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PUBLIC_BASE_URL` | se s3 | — | Cloudflare R2 ou outro serviço compatível com S3 |

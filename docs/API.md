@@ -35,6 +35,9 @@ Listagens: `?page=1&limit=25&q=texto` → `{items, total, limit, offset}`.
 | POST | `/me/resend-verification` | |
 | GET | `/me/sessions` · DELETE `/me/sessions/:id` · POST `/me/sessions/revoke-others` | |
 | GET/PUT | `/me/notification-preferences` | opt-in de WhatsApp |
+| GET | `/me/push` | chave pública VAPID e se o push está ativo |
+| POST/DELETE | `/me/push/subscriptions` | inscreve/remove este navegador (`{endpoint, keys:{p256dh, auth}}` / `{endpoint}`) |
+| POST | `/me/push/test` | envia uma notificação de teste aos aparelhos da conta |
 | GET | `/me/notifications` | histórico |
 | GET | `/me/export` | JSON com todos os dados (LGPD) |
 | POST | `/me/delete-account` | `{password, confirm: "EXCLUIR"}` |
@@ -44,6 +47,14 @@ Listagens: `?page=1&limit=25&q=texto` → `{items, total, limit, offset}`.
 |---|---|
 | GET | `/customer/overview` |
 | GET/POST | `/customer/pets` · GET/PUT/DELETE `/customer/pets/:id` · POST `/customer/pets/:id/photo` (multipart `photo`, JPG/PNG/WEBP ≤5 MB) · POST `/customer/pets/:id/status` |
+| GET/PUT | `/customer/pets/:id/health` | carteira de saúde: castração, microchip, alergias, peso, veterinário + registros |
+| POST · PUT/DELETE | `/customer/pets/:id/health/records` · `/customer/pets/:id/health/records/:rid` | vacinas, vermífugos, exames e consultas (`next_due_on` gera lembrete 7 dias antes e no dia) |
+| GET | `/customer/coupons/check?plan_id=&code=&referral_code=` | simula o preço com cupom e código de amigo (não grava) |
+| POST | `/customer/subscription` | `{plan_id, coupon_code?, referral_code?}`: meses grátis viram `start_date` no Mercado Pago |
+| GET | `/customer/referral` | código, link e meses ganhos no "indique um amigo" |
+| GET | `/customer/health/upcoming` | próximas doses (atrasadas ou em até 30 dias) de todos os animais |
+| POST · DELETE | `/customer/pets/:id/photos` · `/customer/pets/:id/photos/:photoId` | galeria (até 6 fotos extras, multipart `photo`); aparece na página pública |
+| POST | `/customer/pets/:id/photos/:photoId/main` | troca a foto principal por uma da galeria |
 | GET/POST | `/customer/contacts` · PUT/DELETE `/customer/contacts/:id` |
 | GET | `/customer/tags/check?code=` → `available \| mine_active \| mine_blocked \| taken \| unavailable \| invalid` (não registra leitura; tag bloqueada de terceiros responde `unavailable`) |
 | GET | `/customer/tags` · POST `/customer/tags/activate` `{code, pin, pet_id}` · POST `/customer/tags/:id/block\|unblock` · POST `/customer/tags/:id/replace` `{code, pin}` |
@@ -59,6 +70,8 @@ Listagens: `?page=1&limit=25&q=texto` → `{items, total, limit, offset}`.
 | POST | `/partner/sales` — mesma venda completa do admin, com tag do estoque da própria clínica; o tutor fica vinculado ao parceiro | partner.customers + partner.tags |
 | GET | `/partner/tags` · POST `/partner/tags/activate` `{code, pet_id}` | partner.tags |
 | GET | `/partner/sales` · `/partner/commissions` | partner.sales |
+| GET | `/partner/payouts` · `/partner/payouts/:id` · `/partner/payouts/:id/statement.csv` · `/partner/payouts/:id/receipt` | partner.sales (repasses, extrato CSV e comprovante) |
+| GET | `/partner/funnel` | partner.dashboard (funil, churn mensal e ativação por lote do parceiro) |
 | GET/POST | `/partner/users` · DELETE `/partner/users/:id` | partner.users |
 
 ## Administração
@@ -78,4 +91,9 @@ Listagens: `?page=1&limit=25&q=texto` → `{items, total, limit, offset}`.
 | GET/POST | `/admin/partners` · PUT `/admin/partners/:id` · POST `/admin/partners/:id/users` · GET `/admin/commissions` · POST `/admin/commissions/:id/status` | admin.partners |
 | GET | `/admin/notifications` · POST `/admin/notifications/:id/retry` · GET `/admin/audit` | admin.audit |
 | GET | `/admin/settings` · PUT `/admin/settings/:key` (retention, billing, policy_versions) | admin.dashboard / admin.settings |
+| GET · POST | `/admin/payouts` · `/admin/payouts/close` (`{period: "AAAA-MM", partner_id?}`, só meses encerrados) | admin.partners |
+| GET · POST | `/admin/payouts/:id` · `/admin/payouts/:id/pay` (multipart: `paid_on`, `reference`, `notes`, `receipt` PDF/imagem ≤5 MB) · `/admin/payouts/:id/cancel` · GET `statement.csv` / `receipt` | admin.partners |
+| GET | `/admin/funnel` | admin.dashboard (funil, churn mensal, ativação por lote e por parceiro) |
+| GET/POST · PUT | `/admin/coupons` · `/admin/coupons/:id` (FREE_MONTHS, SETUP_PERCENT, SETUP_FIXED, RECURRING_PERCENT) | admin.plans |
+| GET · POST | `/admin/referrals` · `/admin/referrals/:id/apply` (marca prêmio como usado manualmente) | admin.subscriptions |
 | GET | `/admin/export/:entity` (users, pets, tags, subscriptions, payments, partners, commissions, scans) | permissão da entidade |

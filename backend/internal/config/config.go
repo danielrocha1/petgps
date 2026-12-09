@@ -33,6 +33,10 @@ type Config struct {
 	WhatsAppToken         string
 	WhatsAppPhoneNumberID string
 	WhatsAppTemplateLang  string
+	// Web Push (VAPID). Sem as chaves, a API gera um par e guarda em app_settings (cifrado).
+	VAPIDPublicKey  string
+	VAPIDPrivateKey string
+	VAPIDSubscriber string
 
 	// Mercado Pago
 	MPAccessToken   string
@@ -75,6 +79,9 @@ func Load() (*Config, error) {
 		WhatsAppToken:        env("WHATSAPP_TOKEN", ""),
 		WhatsAppPhoneNumberID: env("WHATSAPP_PHONE_NUMBER_ID", ""),
 		WhatsAppTemplateLang: env("WHATSAPP_TEMPLATE_LANG", "pt_BR"),
+		VAPIDPublicKey:       env("VAPID_PUBLIC_KEY", ""),
+		VAPIDPrivateKey:      env("VAPID_PRIVATE_KEY", ""),
+		VAPIDSubscriber:      env("VAPID_SUBSCRIBER", "nao-responda@petgps.com.br"),
 		MPAccessToken:        env("MP_ACCESS_TOKEN", ""),
 		MPWebhookSecret:      env("MP_WEBHOOK_SECRET", ""),
 		MPBaseURL:            strings.TrimRight(env("MP_BASE_URL", "https://api.mercadopago.com"), "/"),

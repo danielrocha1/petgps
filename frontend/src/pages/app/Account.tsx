@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Check, CheckCircle2, Clock, CreditCard, Download, Laptop, Lock, Mail, MessageCircle, PauseCircle, Pencil, Phone, Plus, RefreshCw, Trash2, XCircle,
+  Check, CheckCircle2, Clock, CreditCard, Download, Laptop, Lock, Mail, MessageCircle, Smartphone, PauseCircle, Pencil, Phone, Plus, RefreshCw, Trash2, XCircle,
 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
+import { REFERRAL_KEY } from "../../lib/contact";
 import { useFetch } from "../../lib/hooks";
 import { ago, brl, d, dt, freqLabel, label } from "../../lib/format";
 import { useAuth } from "../../lib/auth";
+import { disablePush, enablePush, needsInstallForPush, pushState, type PushState } from "../../lib/push";
 import {
   Alert, Badge, Button, Card, CardHeader, Checkbox, DescriptionList, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, Select, StatusBadge, Switch, Tabs, cx, useConfirm, useForm, useToast,
 } from "../../ds";
@@ -14,7 +16,9 @@ import {
 type Plan = { id: string; name: string; description: string; amount_cents: number; billing_frequency: number; billing_frequency_type: string;
   commitment_months: number; setup_fee_cents: number; commitment_total_cents: number | null; monthly_equivalent_cents: number; max_pets: number };
 type Sub = { id: string; status: string; plan_name: string; amount_cents: number; billing_frequency: number; billing_frequency_type: string; commitment_months: number;
-  commitment_ends_at: string | null; setup_fee_cents: number; setup_fee_paid_at: string | null; init_point: string | null; started_at: string | null; next_billing_at: string | null; cancelled_at: string | null; max_pets: number };
+  commitment_ends_at: string | null; setup_fee_cents: number; setup_fee_paid_at: string | null; init_point: string | null; started_at: string | null; next_billing_at: string | null; cancelled_at: string | null; max_pets: number;
+  list_amount_cents: number | null; free_months: number; first_charge_at: string | null; credit_resume_at: string | null; coupon_code: string | null };
+type Offer = { list_amount_cents: number; amount_cents: number; setup_fee_cents: number; free_months: number; coupon_months: number; friend_month: boolean; credit_months: number; coupon_code: string | null; coupon_text: string | null };
 type SubResp = { subscription: Sub | null; billing_enabled: boolean; last_payment: { status: string; reason?: string; amount_cents: number; created_at: string } | null };
 
 // ---------------------------------------------------------------- Assinatura
@@ -29,6 +33,27 @@ export function SubscriptionPage() {
   const pays = useFetch<{ items: { id: string; kind: string; status: string; amount_cents: number; created_at: string; paid_at: string | null }[] }>("/customer/payments");
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  // cupom e código de amigo (o código também pode vir do link de indicação)
+  const [coupon, setCoupon] = useState(sp.get("cupom") ?? "");
+  const [friend, setFriend] = useState(() => { try { return sp.get("indicacao") ?? localStorage.getItem(REFERRAL_KEY) ?? ""; } catch { return sp.get("indicacao") ?? ""; } });
+  const [offers, setOffers] = useState<Record<string, Offer>>({});
+  const [codeErr, setCodeErr] = useState<{ coupon?: string; friend?: string }>({});
+  const [applying, setApplying] = useState(false);
+  const applyCodes = async () => {
+    if (!plans.data) return;
+    setApplying(true); setCodeErr({});
+    try {
+      const q = (id: string) => `/customer/coupons/check?plan_id=${id}&code=${encodeURIComponent(coupon.trim())}&referral_code=${encodeURIComponent(friend.trim())}`;
+      const res = await Promise.all(plans.data.items.map(async (p) => [p.id, await api.get<Offer>(q(p.id))] as const));
+      setOffers(Object.fromEntries(res));
+      if (coupon.trim() || friend.trim()) toast.success("Códigos aplicados", "Veja os valores atualizados nos planos.");
+    } catch (e) {
+      const err = e as ApiError;
+      setOffers({});
+      setCodeErr({ coupon: err.fields?.coupon_code, friend: err.fields?.referral_code ?? (!err.fields?.coupon_code ? err.message : undefined) });
+    } finally { setApplying(false); }
+  };
+  useEffect(() => { if (plans.data) applyCodes(); }, [plans.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = async (quiet = false) => {
     setChecking(true);
@@ -43,7 +68,7 @@ export function SubscriptionPage() {
     setBusy(key);
     try { await fn(); } catch (e) { toast.error("Não foi possível concluir", (e as Error).message); } finally { setBusy(null); }
   };
-  const subscribe = (planId: string) => run(planId, async () => { window.location.href = (await api.post<{ init_point: string }>("/customer/subscription", { plan_id: planId })).init_point; });
+  const subscribe = (planId: string) => run(planId, async () => { window.location.href = (await api.post<{ init_point: string }>("/customer/subscription", { plan_id: planId, coupon_code: coupon.trim(), referral_code: friend.trim() })).init_point; });
   const payFee = () => run("fee", async () => { window.location.href = (await api.post<{ init_point: string }>("/customer/subscription/setup-fee")).init_point; });
   const change = async (what: "cancel" | "pause" | "reactivate") => {
     const s = sub.data?.subscription;
@@ -96,14 +121,23 @@ export function SubscriptionPage() {
               <p className="mt-1 text-sm text-fg-2">A cobrança de {brl(sub.data.last_payment!.amount_cents)} em {d(sub.data.last_payment!.created_at)} foi recusada ({sub.data.last_payment!.reason}). O Mercado Pago tentará novamente; atualize o cartão na sua conta Mercado Pago para manter a proteção.</p>
             </div>
           )}
-          {s.status === "PAUSED" && <Alert tone="warning" title="Assinatura pausada" className="mt-5">Sem cobranças e sem alertas até você reativar.</Alert>}
+          {s.status === "PAUSED" && (s.credit_resume_at
+            ? <Alert tone="success" title="Mês grátis por indicação" className="mt-5">Esta mensalidade não será cobrada. A assinatura volta sozinha em {d(s.credit_resume_at)} e sua proteção continua ativa.</Alert>
+            : <Alert tone="warning" title="Assinatura pausada" className="mt-5">Sem cobranças e sem alertas até você reativar.</Alert>)}
+          {(s.free_months > 0 || s.coupon_code) && s.status !== "CANCELLED" && (
+            <p className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
+              {s.coupon_code && <Badge tone="accent">Cupom {s.coupon_code}</Badge>}
+              {s.list_amount_cents && s.list_amount_cents !== s.amount_cents ? <span>Preço do plano {brl(s.list_amount_cents)}, você paga {brl(s.amount_cents)}.</span> : null}
+              {s.free_months > 0 && <span>{s.free_months === 1 ? "1 mês grátis" : `${s.free_months} meses grátis`}{s.first_charge_at ? ` · 1ª mensalidade em ${d(s.first_charge_at)}` : ""}.</span>}
+            </p>
+          )}
           {s.status === "CANCELLED" && <Alert tone="info" title={`Cancelada em ${d(s.cancelled_at)}`} className="mt-5">Escolha um plano abaixo para reativar a proteção.</Alert>}
 
           {s.status !== "CANCELLED" && (
             <div className="mt-6 border-t border-line pt-5">
               <DescriptionList columns={3} items={[
                 { term: "Início", value: d(s.started_at) },
-                { term: "Próxima cobrança", value: s.status === "AUTHORIZED" ? d(s.next_billing_at) : "—" },
+                { term: "Próxima cobrança", value: s.status === "AUTHORIZED" ? d(s.next_billing_at) : s.credit_resume_at ? `Depois de ${d(s.credit_resume_at)}` : "—" },
                 { term: "Renovação", value: s.commitment_months ? `Compromisso até ${s.commitment_ends_at ? d(s.commitment_ends_at) : "12 meses após a ativação"}; depois renova automaticamente` : "Automática, até você cancelar" },
                 { term: "Forma de pagamento", value: "Cartão via Mercado Pago" },
                 { term: "Animais cobertos", value: `até ${s.max_pets}` },
@@ -134,14 +168,32 @@ export function SubscriptionPage() {
         <section aria-labelledby="planos">
           <h2 id="planos" className="type-h2 text-fg">Escolha seu plano</h2>
           <p className="mt-1 text-[14px] text-fg-3">Todos incluem página de identificação, alertas por e-mail com localização, histórico de leituras e mapa.</p>
+          <Card className="mt-4">
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <Input label="Cupom de desconto" optional value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} error={codeErr.coupon} placeholder="Ex.: BEMVINDO" />
+              <Input label="Código de um amigo" optional value={friend} onChange={(e) => setFriend(e.target.value.toUpperCase())} error={codeErr.friend} hint="Quem foi indicado ganha o 1º mês grátis" />
+              <Button variant="outline" loading={applying} onClick={applyCodes} className="sm:mb-[22px]">Aplicar</Button>
+            </div>
+          </Card>
           <div className="mt-5 grid gap-4 md:grid-cols-3">
             {plans.data.items.map((p) => {
               const featured = p.commitment_months > 0;
+              const o = offers[p.id];
               return (
                 <Card key={p.id} className={cx("relative flex flex-col", featured && "border-secondary ring-2 ring-secondary/15")}>
                   {featured && <span className="absolute -top-3 left-5"><Badge tone="accent" className="bg-peach text-navy">Melhor custo-benefício</Badge></span>}
                   <p className="type-h3 text-fg">{p.name}</p>
-                  <p className="mt-3"><span className="text-[32px] font-bold tracking-tight tabular text-fg">{brl(p.amount_cents)}</span><span className="ml-1 text-sm text-fg-3">{freqLabel(p.billing_frequency, p.billing_frequency_type)}</span></p>
+                  <p className="mt-3">
+                    {o && o.amount_cents !== p.amount_cents && <span className="mr-2 text-sm text-fg-3 line-through tabular">{brl(p.amount_cents)}</span>}
+                    <span className="text-[32px] font-bold tracking-tight tabular text-fg">{brl(o?.amount_cents ?? p.amount_cents)}</span><span className="ml-1 text-sm text-fg-3">{freqLabel(p.billing_frequency, p.billing_frequency_type)}</span>
+                  </p>
+                  {o && (o.free_months > 0 || o.coupon_text) && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {o.free_months > 0 && <Badge tone="success">{o.free_months === 1 ? "1º mês grátis" : `${o.free_months} meses grátis`}</Badge>}
+                      {o.coupon_text && <Badge tone="accent">{o.coupon_text}</Badge>}
+                      {o.coupon_code && o.setup_fee_cents !== p.setup_fee_cents && <Badge tone="accent">Adesão {o.setup_fee_cents ? brl(o.setup_fee_cents) : "grátis"}</Badge>}
+                    </div>
+                  )}
                   <ul className="mt-4 space-y-2 text-[13.5px] text-fg-2">
                     <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />{p.billing_frequency === 1 && p.billing_frequency_type === "months" ? "Cobrança mensal automática" : `Cobrança automática ${freqLabel(p.billing_frequency, p.billing_frequency_type)}`}</li>
                     <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />{p.commitment_months ? `Compromisso de ${p.commitment_months} meses · ${brl(p.commitment_total_cents)} no período` : "Sem fidelidade — cancele quando quiser"}</li>
@@ -250,10 +302,44 @@ function ContactModal({ contact, pets, onClose, onDone }: { contact: Contact | n
 
 // ---------------------------------------------------------------- Notificações
 
+/** Liga/desliga as notificações push neste aparelho (cada navegador se inscreve separadamente). */
+function PushCard() {
+  const toast = useToast();
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { pushState().then(setState).catch(() => setState("unsupported")); }, []);
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const s = on ? await enablePush() : await disablePush();
+      setState(s);
+      if (on && s === "on") toast.success("Notificações ativadas neste aparelho");
+      if (on && s === "denied") toast.error("Notificações bloqueadas", "Libere as notificações do site nas configurações do navegador.");
+    } catch (e) { toast.error("Não foi possível alterar", (e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const test = async () => {
+    try { await api.post("/me/push/test"); toast.success("Teste enviado", "A notificação chega em alguns segundos."); }
+    catch (e) { toast.error("Não foi possível enviar", (e as Error).message); }
+  };
+  const install = state !== "on" && needsInstallForPush();
+  return (
+    <div className="space-y-3 rounded-xl border border-line p-4">
+      <Switch checked={state === "on"} disabled={busy || state === null || state === "unsupported" || state === "denied" || install} onChange={toggle}
+        label={<span className="inline-flex items-center gap-1.5"><Smartphone className="h-4 w-4" />Notificações neste aparelho</span>}
+        description="Alerta na hora, mesmo com o PETGPS fechado. Ative em cada celular ou computador que você usa." />
+      {state === "unsupported" && <p className="text-[12.5px] text-fg-3">Este navegador não aceita notificações push.</p>}
+      {state === "denied" && <p className="text-[12.5px] text-fg-3">As notificações deste site estão bloqueadas. Libere nas configurações do navegador e recarregue a página.</p>}
+      {install && <p className="text-[12.5px] text-fg-3">No iPhone, toque em Compartilhar › <b>Adicionar à Tela de Início</b> e abra o PETGPS por lá para ativar.</p>}
+      {state === "on" && <Button size="sm" variant="outline" onClick={test}>Enviar notificação de teste</Button>}
+    </div>
+  );
+}
+
 export function NotificationsPage() {
   const toast = useToast();
   const prefs = useFetch<{ email_enabled: boolean; whatsapp_enabled: boolean; whatsapp_phone: string | null; notify_scan_without_location: boolean }>("/me/notification-preferences");
-  const hist = useFetch<{ items: { id: string; channel: string; template: string; status: string; created_at: string; sent_at: string | null }[] }>("/me/notifications");
+  const hist = useFetch<{ locked?: boolean; items: { id: string; channel: string; template: string; status: string; created_at: string; sent_at: string | null }[] }>("/me/notifications");
   const f = useForm({ whatsapp_enabled: false, whatsapp_phone: "", whatsapp_opt_in: false, notify_scan_without_location: true });
   useEffect(() => {
     if (prefs.data) f.setValues({ whatsapp_enabled: prefs.data.whatsapp_enabled, whatsapp_phone: prefs.data.whatsapp_phone ?? "", whatsapp_opt_in: prefs.data.whatsapp_enabled, notify_scan_without_location: prefs.data.notify_scan_without_location });
@@ -270,6 +356,7 @@ export function NotificationsPage() {
               {f.error && <Alert tone="danger">{f.error}</Alert>}
               <div className="flex items-start gap-3 rounded-xl bg-surface-2 p-3.5"><Mail className="mt-0.5 h-5 w-5 shrink-0 text-fg-3" /><span className="text-sm"><b className="text-fg">E-mail — sempre ativo</b><span className="block text-[12.5px] text-fg-3">Alertas de localização e de segurança da conta chegam sempre por e-mail.</span></span></div>
               <Switch checked={f.values.notify_scan_without_location} onChange={(v) => f.set("notify_scan_without_location", v)} label="Avisar leituras sem localização" description="Quando alguém abre a página da tag mas não compartilha onde está." />
+              <PushCard />
               <div className="space-y-4 rounded-xl border border-line p-4">
                 <Switch checked={f.values.whatsapp_enabled} onChange={(v) => f.set("whatsapp_enabled", v)} label={<span className="inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" />Alertas por WhatsApp</span>} description="Receba a localização também no WhatsApp." />
                 {f.values.whatsapp_enabled && (
@@ -286,11 +373,15 @@ export function NotificationsPage() {
         </Card>
         <Card padded={false}>
           <div className="p-5 pb-2 sm:p-6 sm:pb-2"><CardHeader className="mb-0" title="Histórico" description="Últimos avisos enviados" /></div>
-          {!hist.data ? <div className="p-6"><LoadingState rows={3} /></div> : hist.data.items.length === 0 ? <EmptyState compact title="Nenhuma notificação ainda" /> : (
+          {!hist.data ? <div className="p-6"><LoadingState rows={3} /></div> : hist.data.locked ? (
+            <EmptyState compact icon={<Lock className="h-5 w-5" />} title="Histórico disponível com a assinatura" action={<Link to="/app/assinatura"><Button size="sm" variant="outline">Ver planos</Button></Link>}>
+              Os alertas continuam chegando por e-mail e WhatsApp.
+            </EmptyState>
+          ) : hist.data.items.length === 0 ? <EmptyState compact title="Nenhuma notificação ainda" /> : (
             <ul className="divide-y divide-line">
               {hist.data.items.map((n) => (
                 <li key={n.id} className="flex items-center justify-between gap-3 px-5 py-3 sm:px-6">
-                  <span className="min-w-0"><span className="block truncate text-sm font-medium text-fg">{label("template", n.template)}</span><span className="text-[12.5px] text-fg-3">{n.channel === "EMAIL" ? "E-mail" : "WhatsApp"} · {ago(n.created_at)}</span></span>
+                  <span className="min-w-0"><span className="block truncate text-sm font-medium text-fg">{label("template", n.template)}</span><span className="text-[12.5px] text-fg-3">{n.channel === "EMAIL" ? "E-mail" : n.channel === "PUSH" ? "Push" : "WhatsApp"} · {ago(n.created_at)}</span></span>
                   <StatusBadge status={n.status}>{label("notif", n.status)}</StatusBadge>
                 </li>
               ))}
@@ -387,3 +478,58 @@ export function ProfilePage() {
 }
 
 
+
+// ---------------------------------------------------------------- Indique um amigo
+
+type Referral = { code: string; link: string; invited: number; subscribed: number; credits_available: number; credits_used: number; referred_by: string | null;
+  history: { id: string; status: string; created_at: string; applied_at: string | null; applied_how: string | null; applied_cycle_at: string | null; friend: string }[] };
+
+export function ReferralPage() {
+  const r = useFetch<Referral>("/customer/referral");
+  const toast = useToast();
+  if (r.error) return <ErrorState message={r.error} onRetry={r.reload} />;
+  if (!r.data) return <LoadingState variant="page" />;
+  const x = r.data;
+  const text = `Uso a PETGPS para proteger meu pet: se ele se perder, quem encontrar lê a tag e me avisa na hora. Com meu código ${x.code} você ganha o 1º mês grátis: ${x.link}`;
+  const copy = async (v: string, what: string) => { try { await navigator.clipboard.writeText(v); toast.success(`${what} copiado`); } catch { toast.error("Não foi possível copiar"); } };
+  const share = async () => {
+    if (navigator.share) { try { await navigator.share({ title: "PETGPS", text, url: x.link }); } catch { /* cancelado */ } }
+    else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+  const how = (h: Referral["history"][number]) =>
+    h.status === "EARNED" ? "Disponível" : h.applied_how === "PAUSED_CYCLE" ? `Usado: mensalidade de ${d(h.applied_cycle_at)} não cobrada` : h.applied_how === "NEW_SUBSCRIPTION" ? "Usado na sua assinatura" : h.status === "APPLIED" ? "Usado" : "Cancelado";
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Indique e ganhe" description="Cada amigo que assinar com o seu código ganha o 1º mês grátis, e você ganha 1 mês grátis quando ele pagar a primeira mensalidade." />
+      <Card className="bg-navy text-white">
+        <p className="text-[13px] text-white/70">Seu código</p>
+        <p className="mt-1 font-mono text-[32px] font-bold tracking-[0.2em]">{x.code}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={share}>Compartilhar</Button>
+          <Button variant="outline" className="border-white/30 text-white hover:bg-white/10" onClick={() => copy(x.link, "Link")}>Copiar link</Button>
+          <Button variant="ghost" className="text-white hover:bg-white/10" onClick={() => copy(x.code, "Código")}>Copiar código</Button>
+        </div>
+      </Card>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[["Amigos indicados", x.invited], ["Assinaram", x.subscribed], ["Meses grátis disponíveis", x.credits_available]].map(([l, v]) => (
+          <Card key={l as string}><p className="text-[13px] text-fg-3">{l}</p><p className="mt-1 text-2xl font-bold tabular text-fg">{v}</p></Card>
+        ))}
+      </div>
+      {x.credits_available > 0 && <Alert tone="success" title={`Você tem ${x.credits_available === 1 ? "1 mês grátis" : `${x.credits_available} meses grátis`}`}>Se você já assina, a próxima mensalidade não será cobrada (sem estorno, a cobrança simplesmente não acontece). Se ainda não assina, o crédito entra quando você escolher um plano.</Alert>}
+      <Card padded={false}>
+        <div className="p-5 pb-2 sm:p-6 sm:pb-2"><CardHeader className="mb-0" title="Meses ganhos" /></div>
+        {x.history.length === 0 ? <EmptyState compact title="Nenhum amigo assinou ainda">Compartilhe seu código. O mês grátis aparece aqui quando o amigo pagar a primeira mensalidade.</EmptyState> : (
+          <ul className="divide-y divide-line">
+            {x.history.map((h) => (
+              <li key={h.id} className="flex items-center justify-between gap-3 px-5 py-3 sm:px-6">
+                <span><span className="block text-sm font-medium text-fg">{h.friend} assinou</span><span className="text-[12.5px] text-fg-3">{d(h.created_at)}</span></span>
+                <Badge tone={h.status === "EARNED" ? "success" : "neutral"}>{how(h)}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {x.referred_by && <p className="text-center text-[13px] text-fg-3">Você chegou pela indicação de {x.referred_by}.</p>}
+    </div>
+  );
+}

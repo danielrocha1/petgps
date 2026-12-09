@@ -1,6 +1,6 @@
 // Service worker do PETGPS: guarda apenas o "app shell" estático para abrir offline.
 // Nunca armazena respostas da API (dados pessoais e localização).
-const CACHE = "petgps-shell-v2";
+const CACHE = "petgps-shell-v3";
 const SHELL = ["/", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -33,4 +33,42 @@ self.addEventListener("fetch", (e) => {
       )
     );
   }
+});
+
+// ---------------------------------------------------------------- Notificações push
+// O servidor manda {title, body, url, tag}. Só abrimos URLs da própria origem do app.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : "" }; }
+  const title = d.title || "PETGPS";
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body || "",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag: d.tag || undefined,
+    renotify: !!d.tag,
+    requireInteraction: d.tag === "location_shared",
+    data: { url: d.url || "/app" },
+  }));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  let target = new URL("/app", self.location.origin);
+  try {
+    const u = new URL(e.notification.data && e.notification.data.url, self.location.origin);
+    if (u.origin === self.location.origin) target = u;
+    else if (u.protocol === "https:") { e.waitUntil(self.clients.openWindow(u.href)); return; } // ex.: Google Maps
+  } catch { /* mantém /app */ }
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const w of wins) {
+      if (new URL(w.url).origin === self.location.origin && "focus" in w) {
+        await w.focus();
+        if ("navigate" in w) return w.navigate(target.href);
+        return;
+      }
+    }
+    return self.clients.openWindow(target.href);
+  })());
 });

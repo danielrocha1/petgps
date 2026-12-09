@@ -11,6 +11,8 @@ export type Me = {
   partner_id: string | null;
   partner_name: string | null;
   permissions: string[];
+  /** Tutor com assinatura ativa (sempre true para os demais papéis). */
+  full_access: boolean;
 };
 
 type Ctx = { me: Me | null; loading: boolean; refresh: () => Promise<void>; logout: () => Promise<void>; setMe: (m: Me | null) => void };

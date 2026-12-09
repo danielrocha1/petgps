@@ -76,6 +76,14 @@ func Cancel(ctx context.Context, db Execer, dedupeKey string) error {
 	return err
 }
 
+// CancelPrefix cancela as notificações pendentes cuja dedupe_key começa com prefix
+// (ex.: o e-mail e os pushes de um mesmo aviso).
+func CancelPrefix(ctx context.Context, db Execer, prefix string) error {
+	_, err := db.Exec(ctx, `UPDATE notification_logs SET status='CANCELLED', updated_at=now()
+		WHERE starts_with(dedupe_key, $1) AND status='PENDING'`, prefix)
+	return err
+}
+
 // ---------------------------------------------------------------- Envio
 
 type Message struct {

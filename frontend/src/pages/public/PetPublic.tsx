@@ -8,7 +8,7 @@ import { Button, Logo, cx } from "../../ds";
 
 type PublicPet = {
   name: string; species: string; breed: string | null; sex: string; age_years: number | null; size: string | null; color: string | null;
-  photo_url: string | null; status: string; lost_since: string | null; lost_report?: string; physical_traits: string; behavior: string; public_message: string;
+  photo_url: string | null; photos?: string[]; status: string; lost_since: string | null; lost_report?: string; physical_traits: string; behavior: string; public_message: string;
   medical_info?: string; medical_critical: boolean; has_whatsapp: boolean; has_call: boolean;
   emergency_contacts: { name: string; relationship: string; phone: string }[];
 };
@@ -119,6 +119,8 @@ export default function PetPublic() {
         <p className="px-2 text-center text-[17px] font-semibold leading-snug text-navy">
           {pet.public_message || (lost ? `Estou ${g(pet.sex, "perdido")}. Minha família está me procurando!` : `Obrigado por ajudar ${o} ${pet.name}!`)}
         </p>
+
+        {pet.photos && pet.photos.length > 0 && <PhotoStrip photos={pet.photos} name={pet.name} />}
 
         {lost && pet.lost_report && (
           <section className="rounded-3xl bg-[var(--danger-soft)] p-5 ring-1 ring-[var(--danger)]/20">
@@ -290,5 +292,29 @@ function NotActivated({ code }: { code: string }) {
       </Message>
       <p className="px-6 pb-10 text-center text-[13px] text-n-600">Encontrou um animal com esta tag? Ela ainda não tem um responsável cadastrado.</p>
     </Shell>
+  );
+}
+
+/** Fotos extras do animal: ajudam quem encontrou a confirmar que é ele. Toque para ampliar. */
+function PhotoStrip({ photos, name }: { photos: string[]; name: string }) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <section aria-label={`Mais fotos de ${name}`}>
+      <ul className="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1">
+        {photos.map((src, i) => (
+          <li key={src} className="shrink-0 snap-start">
+            <button onClick={() => setOpen(i)} className="block h-24 w-24 overflow-hidden rounded-2xl bg-navy/10 ring-1 ring-black/5" aria-label={`Ampliar foto ${i + 1} de ${name}`}>
+              <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open !== null && (
+        <div role="dialog" aria-modal="true" aria-label={`Foto de ${name}`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4" onClick={() => setOpen(null)}>
+          <img src={photos[open]} alt={`Foto de ${name}`} className="max-h-full max-w-full rounded-xl object-contain" />
+          <button onClick={() => setOpen(null)} className="absolute right-4 top-4 h-11 rounded-full bg-white/15 px-4 text-[15px] font-semibold text-white">Fechar</button>
+        </div>
+      )}
+    </section>
   );
 }

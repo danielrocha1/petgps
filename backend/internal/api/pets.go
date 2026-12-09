@@ -3,9 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"io"
-	"net/http"
-	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -132,12 +129,8 @@ func (s *Server) createMyPet(c *fiber.Ctx) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var count int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM pets WHERE owner_id=$1 AND deleted_at IS NULL`, p.UserID).Scan(&count); err != nil {
+	if err := checkPetLimit(ctx, tx, p.UserID); err != nil {
 		return err
-	}
-	if count >= 50 {
-		return apiErr(422, "limit", "limite de animais por conta atingido")
 	}
 	id, err := s.insertPet(ctx, tx, p.UserID, nil, in)
 	if err != nil {
@@ -193,6 +186,9 @@ func (s *Server) petDetail(c *fiber.Ctx, petID, ownerID string, status int) erro
 		t["public_url"] = s.Cfg.PublicBaseURL + "/p/" + security.FormatPublicCode(code)
 	}
 	pet["tags"] = tags
+	if pet["photos"], err = s.petGallery(ctx, petID); err != nil {
+		return err
+	}
 	return c.Status(status).JSON(pet)
 }
 
@@ -250,30 +246,11 @@ func (s *Server) uploadPetPhoto(c *fiber.Ctx) error {
 	if err := s.ownedPet(ctx, id, p.UserID); err != nil {
 		return err
 	}
-	fh, err := c.FormFile("photo")
-	if err != nil {
-		return apiErr(400, "missing_file", "envie a foto no campo 'photo'")
-	}
-	if fh.Size > 5*1024*1024 {
-		return apiErr(413, "too_large", "a foto deve ter no máximo 5 MB")
-	}
-	f, err := fh.Open()
+	data, ct, ext, err := readUploadedImage(c)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, 5*1024*1024+1))
-	if err != nil {
-		return err
-	}
-	// tipo detectado pelo conteúdo, não pelo nome/cabeçalho enviados
-	ct := http.DetectContentType(data)
-	ext, ok := allowedImageTypes[ct]
-	if !ok {
-		return apiErr(415, "invalid_image", "formato aceito: JPG, PNG ou WEBP")
-	}
-	tok, _ := security.NewToken()
-	key := "pets/" + id + "/" + strings.ToLower(tok[:16]) + "." + ext
+	key := newPhotoKey(id, ext)
 	if err := s.Store.Put(ctx, key, data, ct); err != nil {
 		return err
 	}
@@ -477,9 +454,17 @@ func (s *Server) customerOverview(c *fiber.Ctx) error {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	full, err := s.hasFullAccess(ctx, p.UserID)
+	if err != nil {
+		return err
+	}
+	if !full {
+		// Sem assinatura ativa: leituras e localizações ficam de fora do painel.
+		scans30, locs30, latest = 0, 0, []map[string]any{}
+	}
 	return c.JSON(fiber.Map{
-		"pets": pets, "active_tags": activeTags, "scans_30d": scans30, "locations_30d": locs30,
+		"pets": pets, "pet_limit": PetLimit, "active_tags": activeTags, "scans_30d": scans30, "locations_30d": locs30,
 		"latest_locations": latest, "subscription_status": subStatus, "plan_name": planName,
-		"email_verified": p.EmailVerified,
+		"email_verified": p.EmailVerified, "full_access": full,
 	})
 }

@@ -38,6 +38,7 @@ type publicPet struct {
 	Size             *string          `json:"size"`
 	Color            *string          `json:"color"`
 	PhotoURL         *string          `json:"photo_url"`
+	Photos           []string         `json:"photos"` // galeria (fotos extras)
 	Status           string           `json:"status"`
 	LostSince        *time.Time       `json:"lost_since"`
 	LostReport       string           `json:"lost_report,omitempty"`
@@ -111,10 +112,23 @@ func (s *Server) publicTag(c *fiber.Ctx) error {
 		y := int(s.Now().Sub(*birth).Hours() / 24 / 365.25)
 		pet.AgeYears = &y
 	}
+	// Contatos de emergência na página pública fazem parte da assinatura.
 	pet.EmergencyContact, err = s.queryList(ctx, `SELECT name, relationship, phone FROM emergency_contacts
-		WHERE owner_id=$1 AND show_public AND (pet_id IS NULL OR pet_id=$2) ORDER BY created_at LIMIT 3`, *ownerID, *petID)
+		WHERE owner_id=$1 AND show_public AND (pet_id IS NULL OR pet_id=$2)
+		  AND EXISTS (SELECT 1 FROM subscriptions WHERE user_id=$1
+		      AND (status='AUTHORIZED' OR (status='PAUSED' AND credit_resume_at IS NOT NULL))) ORDER BY created_at LIMIT 3`, *ownerID, *petID)
 	if err != nil {
 		return err
+	}
+	gallery, err := s.petGallery(ctx, *petID)
+	if err != nil {
+		return err
+	}
+	pet.Photos = []string{}
+	for _, g := range gallery {
+		if u, ok := g["url"].(*string); ok && u != nil {
+			pet.Photos = append(pet.Photos, *u)
+		}
 	}
 
 	scanID, err := s.recordScan(ctx, c, tagID, *petID, *ownerID, pet.Name, pet.Sex, scanSource(c.Query("s")))
@@ -171,10 +185,13 @@ func (s *Server) recordScan(ctx context.Context, c *fiber.Ctx, tagID, petID, own
 			return "", err
 		}
 		if wantNoLoc && !recentNotice {
+			payload := map[string]any{"pet_name": petName, "pet_sex": petSex, "when": fmtWhen(s.Now()), "tag_id": tagID,
+				"panel_url": s.Cfg.PublicBaseURL + "/app/leituras"}
 			if _, err := notify.Enqueue(ctx, tx, notify.Notification{UserID: &ownerID, Channel: notify.Email, Template: "scan_no_location",
-				Recipient: email, SendAt: s.Now().Add(noLocationDelay), DedupeKey: "scan_noloc:" + scanID,
-				Payload: map[string]any{"pet_name": petName, "pet_sex": petSex, "when": fmtWhen(s.Now()), "tag_id": tagID,
-					"panel_url": s.Cfg.PublicBaseURL + "/app/leituras"}}); err != nil {
+				Recipient: email, SendAt: s.Now().Add(noLocationDelay), DedupeKey: "scan_noloc:" + scanID, Payload: payload}); err != nil {
+				return "", err
+			}
+			if err := s.enqueuePush(ctx, tx, ownerID, "scan_no_location", payload, "scan_noloc:"+scanID, s.Now().Add(noLocationDelay)); err != nil {
 				return "", err
 			}
 		}
@@ -363,7 +380,7 @@ func (s *Server) publicLocation(c *fiber.Ctx) error {
 		return err
 	}
 	// a leitura agora tem localização: cancela o aviso "sem localização"
-	if err := notify.Cancel(ctx, tx, "scan_noloc:"+scan.ID); err != nil {
+	if err := notify.CancelPrefix(ctx, tx, "scan_noloc:"+scan.ID); err != nil {
 		return err
 	}
 	if !scan.Suspicious && s.alertsEnabled(ctx, tx, scan.OwnerID) {
@@ -400,6 +417,20 @@ func (s *Server) enqueueLocationAlerts(ctx context.Context, tx pgx.Tx, scan *sca
 	}
 	if _, err := notify.Enqueue(ctx, tx, notify.Notification{UserID: &scan.OwnerID, Channel: notify.Email, Template: "location_shared",
 		Recipient: email, Payload: payload, DedupeKey: "loc:" + locID + ":email"}); err != nil {
+		return err
+	}
+	// Sem assinatura o mapa do painel fica travado: o push abre direto o Google Maps.
+	pushPayload := payload
+	if full, err := s.hasFullAccess(ctx, scan.OwnerID); err != nil {
+		return err
+	} else if !full {
+		pushPayload = map[string]any{}
+		for k, v := range payload {
+			pushPayload[k] = v
+		}
+		pushPayload["panel_url"] = payload["map_url"]
+	}
+	if err := s.enqueuePush(ctx, tx, scan.OwnerID, "location_shared", pushPayload, "loc:"+locID, time.Time{}); err != nil {
 		return err
 	}
 	if waEnabled && waPhone != nil {

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu as MenuIcon, Moon, Search, Sun, UserRound } from "lucide-react";
+import { Bell, ChevronsLeft, ChevronsRight, Lock, LogOut, Menu as MenuIcon, Moon, Search, Sun, UserRound } from "lucide-react";
 import { api } from "../lib/api";
 import { homeFor, useAuth, type Me } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { ago, label } from "../lib/format";
 import { Avatar, Breadcrumb, Drawer, ErrorBoundary, IconButton, Kbd, LoadingState, Logo, Menu, Tooltip, cx } from "../ds";
 
-export type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; perm?: string; end?: boolean };
+export type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; perm?: string; end?: boolean; paid?: boolean };
 export type NavGroup = { title?: string; items: NavItem[] };
 export type Alert = { id: string; title: string; description?: string; to?: string; tone: "danger" | "warning" | "info"; when?: string };
 
@@ -65,6 +65,7 @@ export function PanelLayout({ area, home, groups, bottomNav, search, loadAlerts,
                     )}>
                     <i.icon className="h-[18px] w-[18px] shrink-0" />
                     {!compact && <span className="truncate">{i.label}</span>}
+                    {!compact && i.paid && me?.role === "CUSTOMER" && !me.full_access && <Lock aria-label="requer assinatura" className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" />}
                     {compact && <span className="sr-only">{i.label}</span>}
                   </NavLink>
                 </Tooltip>
@@ -220,7 +221,7 @@ function Notifications({ load }: { load: () => Promise<Alert[]> }) {
 export const myNotifications = async (): Promise<Alert[]> => {
   const r = await api.get<{ items: { id: string; template: string; status: string; created_at: string }[] }>("/me/notifications?limit=8");
   return r.items.map((n) => ({ id: n.id, title: label("template", n.template), tone: n.template === "location_shared" || n.template === "payment_rejected" ? "warning" : "info", when: n.created_at,
-    to: n.template === "location_shared" ? "/app/mapa" : n.template.startsWith("subscription") || n.template === "payment_rejected" ? "/app/assinatura" : undefined }));
+    to: n.template === "location_shared" ? "/app/mapa" : n.template === "health_reminder" ? "/app/animais" : n.template.startsWith("subscription") || n.template === "payment_rejected" ? "/app/assinatura" : undefined }));
 };
 
 export function PageSection({ children }: { children: ReactNode }) {

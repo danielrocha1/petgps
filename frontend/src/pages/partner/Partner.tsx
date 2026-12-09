@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Boxes, CreditCard, Nfc, TrendingUp, UserMinus, UserPlus, Wallet } from "lucide-react";
 import { api } from "../../lib/api";
+import { FunnelView } from "../../components/Funnel";
 import { useFetch } from "../../lib/hooks";
 import { ago, brl, d, dt, label } from "../../lib/format";
 import { can, useAuth } from "../../lib/auth";
@@ -77,6 +78,11 @@ export function PartnerDashboard() {
           </ul>
         )}
       </Card>
+
+      <section aria-labelledby="funil-parceiro">
+        <h2 id="funil-parceiro" className="mb-3 type-h2 text-fg">Funil e cancelamentos</h2>
+        <FunnelView path="/partner/funnel" />
+      </section>
     </div>
   );
 }

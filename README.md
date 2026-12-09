@@ -87,4 +87,4 @@ Implementado e testado: tudo descrito acima. Antes do lançamento comercial:
 3. Aprovar na Meta os templates de WhatsApp `petgps_localizacao` e `petgps_leitura`.
 4. Provedor de mapas contratado para volume alto (OpenStreetMap tem política de uso justo).
 5. Escala horizontal: o rate limit da API é por instância (memória); com mais de uma instância, o limite do Nginx continua valendo, e o limite da aplicação deve migrar para Redis.
-6. SMS e push: a arquitetura de canais (`notify.Sender`) está pronta, mas não há provedor integrado.
+6. SMS: a arquitetura de canais (`notify.Sender`) está pronta, mas não há provedor integrado. Push no navegador já funciona (Web Push/VAPID, sem provedor pago); no iPhone exige o PETGPS instalado na tela de início (iOS 16.4+).

@@ -117,12 +117,7 @@ func (in *planIn) validate() error {
 	if in.SetupFeeCents < 0 || in.SetupFeeCents > 10_000_00 {
 		v.add("setup_fee_cents", "valor inválido")
 	}
-	if in.MaxPets == 0 {
-		in.MaxPets = 1
-	}
-	if in.MaxPets < 1 || in.MaxPets > 50 {
-		v.add("max_pets", "entre 1 e 50")
-	}
+	in.MaxPets = PetLimit // regra fixa: até 5 animais por assinatura
 	return v.err()
 }
 
@@ -231,8 +226,9 @@ func (s *Server) mySubscription(c *fiber.Ctx) error {
 	p := mustPrincipal(c)
 	items, err := s.queryList(c.UserContext(), `SELECT s.id, s.status, s.amount_cents, s.billing_frequency, s.billing_frequency_type,
 		s.commitment_months, s.commitment_ends_at, s.max_pets, s.setup_fee_cents, s.setup_fee_paid_at, s.init_point, s.started_at,
-		s.next_billing_at, s.cancelled_at, s.created_at, sp.name AS plan_name, sp.code AS plan_code
-		FROM subscriptions s JOIN subscription_plans sp ON sp.id=s.plan_id
+		s.next_billing_at, s.cancelled_at, s.created_at, sp.name AS plan_name, sp.code AS plan_code,
+		s.list_amount_cents, s.free_months, s.first_charge_at, s.credit_resume_at, co.code AS coupon_code
+		FROM subscriptions s JOIN subscription_plans sp ON sp.id=s.plan_id LEFT JOIN coupons co ON co.id=s.coupon_id
 		WHERE s.user_id=$1 ORDER BY (s.status IN ('AUTHORIZED','PAUSED')) DESC, s.created_at DESC LIMIT 1`, p.UserID)
 	if err != nil {
 		return err
@@ -258,7 +254,9 @@ func (s *Server) mySubscription(c *fiber.Ctx) error {
 
 func (s *Server) subscribe(c *fiber.Ctx) error {
 	var r struct {
-		PlanID string `json:"plan_id"`
+		PlanID       string `json:"plan_id"`
+		CouponCode   string `json:"coupon_code"`
+		ReferralCode string `json:"referral_code"`
 	}
 	if err := bind(c, &r); err != nil {
 		return err
@@ -270,20 +268,10 @@ func (s *Server) subscribe(c *fiber.Ctx) error {
 	if !s.MP.Configured() {
 		return errBillingUnavailable
 	}
-	if !uuidRe.MatchString(r.PlanID) {
-		return apiErr(422, "validation", "plano inválido")
-	}
 	ctx := c.UserContext()
-	var plan struct {
-		Name                    string
-		Freq, Amount, Commit    int
-		Typ                     string
-		Setup, MaxPets          int
-	}
-	err := s.DB.QueryRow(ctx, `SELECT name, billing_frequency, billing_frequency_type, amount_cents, commitment_months, setup_fee_cents, max_pets
-		FROM subscription_plans WHERE id=$1 AND active`, r.PlanID).Scan(&plan.Name, &plan.Freq, &plan.Typ, &plan.Amount, &plan.Commit, &plan.Setup, &plan.MaxPets)
+	plan, err := s.loadPlanTerms(ctx, r.PlanID)
 	if err != nil {
-		return apiErr(422, "validation", "plano indisponível")
+		return err
 	}
 	var live bool
 	if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND status IN ('AUTHORIZED','PAUSED'))`, p.UserID).Scan(&live); err != nil {
@@ -292,38 +280,69 @@ func (s *Server) subscribe(c *fiber.Ctx) error {
 	if live {
 		return apiErr(409, "already_subscribed", "você já possui uma assinatura ativa; cancele-a antes de trocar de plano")
 	}
-	// a taxa de adesão só é cobrada uma vez por cliente
-	var setupPaid bool
-	if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM payments WHERE user_id=$1 AND kind='SETUP_FEE' AND status='APPROVED')`, p.UserID).Scan(&setupPaid); err != nil {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	setup := plan.Setup
-	if setupPaid {
-		setup = 0
-	}
-	// checkouts anteriores não concluídos são descartados localmente
-	if _, err := s.DB.Exec(ctx, `UPDATE subscriptions SET status='EXPIRED', updated_at=now() WHERE user_id=$1 AND status='PENDING'`, p.UserID); err != nil {
+	defer tx.Rollback(ctx)
+	// checkouts anteriores não concluídos são descartados localmente (e devolvem cupom/créditos reservados)
+	if _, err := tx.Exec(ctx, `UPDATE subscriptions SET status='EXPIRED', updated_at=now() WHERE user_id=$1 AND status='PENDING'`, p.UserID); err != nil {
 		return err
+	}
+	if err := releaseAbandonedCredits(ctx, tx); err != nil {
+		return err
+	}
+	if err := s.setReferrer(ctx, tx, p.UserID, r.ReferralCode); err != nil {
+		return err
+	}
+	o, err := s.buildOffer(ctx, tx, p.UserID, plan, r.CouponCode)
+	if err != nil {
+		return err
+	}
+	var firstCharge *time.Time
+	if o.FreeMonths > 0 {
+		t := s.Now().AddDate(0, o.FreeMonths, 0)
+		firstCharge = &t
 	}
 	var subID string
-	if err := s.DB.QueryRow(ctx, `WITH n AS (SELECT gen_random_uuid() AS id)
+	if err := tx.QueryRow(ctx, `WITH n AS (SELECT gen_random_uuid() AS id)
 		INSERT INTO subscriptions(id, user_id, plan_id, partner_id, external_reference, amount_cents, billing_frequency,
-		billing_frequency_type, commitment_months, max_pets, setup_fee_cents)
-		SELECT n.id, $1, $2, u.origin_partner_id, 'sub:'||n.id, $3, $4, $5, $6, $7, $8 FROM n, users u WHERE u.id=$1 RETURNING id`,
-		p.UserID, r.PlanID, plan.Amount, plan.Freq, plan.Typ, plan.Commit, plan.MaxPets, setup).Scan(&subID); err != nil {
+		billing_frequency_type, commitment_months, max_pets, setup_fee_cents, coupon_id, list_amount_cents, free_months, first_charge_at)
+		SELECT n.id, $1, $2, u.origin_partner_id, 'sub:'||n.id, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12 FROM n, users u WHERE u.id=$1 RETURNING id`,
+		p.UserID, r.PlanID, o.Amount, plan.Freq, plan.Typ, plan.Commit, plan.MaxPets, o.Setup, o.CouponID, o.ListAmount, o.FreeMonths, firstCharge).Scan(&subID); err != nil {
+		return err
+	}
+	if o.CouponID != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO coupon_redemptions(coupon_id, user_id, subscription_id) VALUES ($1,$2,$3)`, *o.CouponID, p.UserID, subID); err != nil {
+			return err
+		}
+	}
+	// créditos de indicação ficam reservados nesta assinatura (voltam se o checkout for abandonado)
+	if len(o.rewardIDs) > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE referral_rewards SET status='APPLIED', applied_at=now(), applied_how='NEW_SUBSCRIPTION', applied_subscription_id=$2,
+			updated_at=now() WHERE id = ANY($1) AND status='EARNED'`, o.rewardIDs, subID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	extRef := "sub:" + subID
+	ar := mercadopago.AutoRecurring{Frequency: plan.Freq, FrequencyType: plan.Typ, TransactionAmount: float64(o.Amount) / 100, CurrencyID: "BRL"}
+	if firstCharge != nil {
+		ar.StartDate = firstCharge.UTC().Format("2006-01-02T15:04:05.000Z")
+	}
 	pre, err := s.MP.CreatePreapproval(ctx, "petgps-"+subID, mercadopago.PreapprovalRequest{
 		Reason:            "PETGPS - Plano " + plan.Name,
 		ExternalReference: extRef,
 		PayerEmail:        p.Email,
-		AutoRecurring:     mercadopago.AutoRecurring{Frequency: plan.Freq, FrequencyType: plan.Typ, TransactionAmount: float64(plan.Amount) / 100, CurrencyID: "BRL"},
+		AutoRecurring:     ar,
 		BackURL:           s.Cfg.PublicBaseURL + "/app/assinatura?retorno=1",
 		Status:            "pending",
 	})
 	if err != nil {
 		_, _ = s.DB.Exec(ctx, `UPDATE subscriptions SET status='EXPIRED', updated_at=now() WHERE id=$1`, subID)
+		_ = releaseAbandonedCredits(ctx, s.DB)
 		s.Log.Error("mercado pago: criar assinatura", "sub", subID, "err", err)
 		return apiErr(502, "mp_error", "não foi possível iniciar o checkout do Mercado Pago; tente novamente")
 	}
@@ -331,8 +350,10 @@ func (s *Server) subscribe(c *fiber.Ctx) error {
 		subID, pre.ID, pre.InitPoint); err != nil {
 		return err
 	}
-	s.audit(c, nil, "subscription.checkout_started", "subscription", subID, map[string]any{"plan_id": r.PlanID})
-	return c.Status(201).JSON(fiber.Map{"id": subID, "init_point": pre.InitPoint, "setup_fee_cents": setup})
+	s.audit(c, nil, "subscription.checkout_started", "subscription", subID, map[string]any{"plan_id": r.PlanID, "coupon": o.CouponCode, "free_months": o.FreeMonths})
+	out := o.JSON()
+	out["id"], out["init_point"] = subID, pre.InitPoint
+	return c.Status(201).JSON(out)
 }
 
 // paySetupFee cria um Checkout Pro (pagamento único) para a taxa de adesão. Sem parcelamento.
@@ -530,6 +551,7 @@ func (s *Server) syncSubscription(ctx context.Context, pre *mercadopago.Preappro
 		commitment_ends_at = CASE WHEN $2='AUTHORIZED' AND commitment_ends_at IS NULL AND commitment_months>0
 			THEN now() + make_interval(months => commitment_months) ELSE commitment_ends_at END,
 		cancelled_at = CASE WHEN $2='CANCELLED' THEN COALESCE(cancelled_at, now()) ELSE cancelled_at END,
+		credit_resume_at = CASE WHEN $2='PAUSED' THEN credit_resume_at ELSE NULL END,
 		updated_at=now() WHERE id=$1`, subID, status, pre.ID, next)
 	if isUniqueViolation(err, "subscriptions_one_live_per_user") {
 		return fmt.Errorf("usuário %s já possui outra assinatura ativa; assinatura %s requer revisão manual", userID, subID)
@@ -635,6 +657,19 @@ func (s *Server) recordPayment(ctx context.Context, pu paymentUpsert) error {
 				return err
 			}
 		}
+		if pu.Kind == "SUBSCRIPTION" {
+			// 1ª mensalidade paga por um amigo indicado → prêmio para quem indicou
+			var first bool
+			if err := tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM payments WHERE user_id=$1 AND kind='SUBSCRIPTION' AND status='APPROVED' AND id<>$2)`,
+				userID, payID).Scan(&first); err != nil {
+				return err
+			}
+			if first {
+				if err := s.recordReferralReward(ctx, tx, userID, payID); err != nil {
+					return err
+				}
+			}
+		}
 	case "REJECTED":
 		if _, err := notify.Enqueue(ctx, tx, notify.Notification{UserID: &userID, Channel: notify.Email, Template: "payment_rejected", Recipient: email,
 			DedupeKey: "payment_rejected:" + pu.ProviderID,
@@ -645,6 +680,10 @@ func (s *Server) recordPayment(ctx context.Context, pu paymentUpsert) error {
 	case "REFUNDED", "CHARGED_BACK", "CANCELLED":
 		if _, err := tx.Exec(ctx, `UPDATE partner_commissions SET status='CANCELLED', updated_at=now()
 			WHERE sale_id IN (SELECT id FROM partner_sales WHERE payment_id=$1) AND status IN ('PENDING','APPROVED')`, payID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, recomputePayoutSQL+`po.id IN (SELECT pc.payout_id FROM partner_commissions pc
+			JOIN partner_sales ps ON ps.id=pc.sale_id WHERE ps.payment_id=$1)`, payID); err != nil {
 			return err
 		}
 	}

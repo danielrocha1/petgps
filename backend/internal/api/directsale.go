@@ -102,6 +102,9 @@ func (s *Server) adminCreateCustomerPet(c *fiber.Ctx) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := checkPetLimit(ctx, tx, customerID); err != nil {
+		return err
+	}
 	petID, err := s.insertPet(ctx, tx, customerID, nil, in)
 	if err != nil {
 		return err

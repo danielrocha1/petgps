@@ -146,15 +146,19 @@ func (s *Server) register(c *fiber.Ctx) error {
 		return err
 	}
 	ctx := c.UserContext()
-	var partnerID *string
+	// o código de indicação pode ser de uma clínica parceira (origem comercial) ou de um cliente (indique um amigo)
+	var partnerID, referrerID *string
 	if r.ReferralCode != nil && strings.TrimSpace(*r.ReferralCode) != "" {
+		code := strings.ToUpper(strings.TrimSpace(*r.ReferralCode))
 		var id string
-		err := s.DB.QueryRow(ctx, `SELECT id FROM partners WHERE referral_code=$1 AND status='ACTIVE' AND deleted_at IS NULL`,
-			strings.ToUpper(strings.TrimSpace(*r.ReferralCode))).Scan(&id)
-		if err != nil {
+		err := s.DB.QueryRow(ctx, `SELECT id FROM partners WHERE referral_code=$1 AND status='ACTIVE' AND deleted_at IS NULL`, code).Scan(&id)
+		if err == nil {
+			partnerID = &id
+		} else if err := s.DB.QueryRow(ctx, `SELECT id FROM users WHERE referral_code=$1 AND role='CUSTOMER' AND status='ACTIVE' AND deleted_at IS NULL`, code).Scan(&id); err == nil {
+			referrerID = &id
+		} else {
 			return &APIError{Status: 422, Code: "validation", Message: "código de indicação inválido", Fields: map[string]string{"referral_code": "código não encontrado"}}
 		}
-		partnerID = &id
 	}
 	hash, err := security.HashPassword(r.Password)
 	if err != nil {
@@ -163,6 +167,11 @@ func (s *Server) register(c *fiber.Ctx) error {
 	userID, err := s.createUser(ctx, r.Name, r.Email, hash, r.Phone, "CUSTOMER", partnerID, c)
 	if err != nil {
 		return err
+	}
+	if referrerID != nil {
+		if _, err := s.DB.Exec(ctx, `UPDATE users SET referred_by_user_id=$2 WHERE id=$1`, userID, *referrerID); err != nil {
+			return err
+		}
 	}
 	if err := s.sendVerification(ctx, userID, r.Email, r.Name); err != nil {
 		return err
@@ -440,12 +449,19 @@ func (s *Server) meByID(c *fiber.Ctx, id string) error {
 		PartnerID     *string  `json:"partner_id"`
 		PartnerName   *string  `json:"partner_name"`
 		Permissions   []string `json:"permissions"`
+		FullAccess    bool     `json:"full_access"` // tutor com assinatura ativa (sempre true para outros papéis)
 	}
 	err := s.DB.QueryRow(c.UserContext(), `SELECT u.id, u.name, u.email, u.phone, u.role, u.email_verified_at IS NOT NULL, pu.partner_id, p.name
 		FROM users u LEFT JOIN partner_users pu ON pu.user_id=u.id LEFT JOIN partners p ON p.id=pu.partner_id WHERE u.id=$1`, id).
 		Scan(&out.ID, &out.Name, &out.Email, &out.Phone, &out.Role, &out.EmailVerified, &out.PartnerID, &out.PartnerName)
 	if err != nil {
 		return err
+	}
+	out.FullAccess = true
+	if out.Role == "CUSTOMER" {
+		if out.FullAccess, err = s.hasFullAccess(c.UserContext(), out.ID); err != nil {
+			return err
+		}
 	}
 	out.Permissions = []string{}
 	for p := range s.perms[out.Role] {

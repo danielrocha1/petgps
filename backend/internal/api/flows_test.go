@@ -326,13 +326,15 @@ func TestPublicScanAndLocation(t *testing.T) {
 	loc(token, map[string]any{"latitude": -23.5, "longitude": -46.6, "accuracy": 10.0, "method": "GPS", "consent": true})
 	expect(t, loc(token, map[string]any{"latitude": -23.5, "longitude": -46.6, "accuracy": 10.0, "method": "GPS", "consent": true}), 429)
 
-	// histórico do tutor contém as coordenadas; outro tutor não vê nada
+	// histórico do tutor (assinante) contém as coordenadas; outro tutor assinante não vê nada
+	e.subscribe(ownerID)
 	h := owner.do("GET", "/api/customer/locations", nil)
 	expect(t, h, 200)
 	if len(h.JSON["items"].([]any)) != 5 {
 		t.Fatalf("histórico: %s", h.Body)
 	}
-	other, _ := e.customer()
+	other, otherID := e.customer()
+	e.subscribe(otherID)
 	if len(other.do("GET", "/api/customer/locations", nil).JSON["items"].([]any)) != 0 {
 		t.Fatal("outro tutor vê localizações")
 	}

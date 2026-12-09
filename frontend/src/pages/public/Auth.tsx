@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { salesWhatsAppUrl } from "../../lib/contact";
+import { REFERRAL_KEY, salesWhatsAppUrl } from "../../lib/contact";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Bell, CheckCircle2, MailCheck, MapPin, Nfc, ShieldCheck, XCircle } from "lucide-react";
 import { api } from "../../lib/api";
@@ -66,8 +66,18 @@ export function Login() {
 
 /** O autocadastro foi desativado: a conta é criada por quem vende a tag (equipe PETGPS ou parceiro). */
 export function Register() {
+  const [sp] = useSearchParams();
+  const code = (sp.get("indicacao") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  // guarda o código do amigo: a assinatura usa depois, quando a conta já existir
+  useEffect(() => { if (code) try { localStorage.setItem(REFERRAL_KEY, code); } catch { /* modo privado */ } }, [code]);
+  const msg = code ? `Olá! Fui indicado(a) por um amigo (código ${code}) e quero a tag PETGPS.` : undefined;
   return (
     <AuthShell title="Sua conta nasce com a tag" subtitle="Não há cadastro pelo site. A conta é criada no momento da compra.">
+      {code && (
+        <Alert tone="success" title="Você foi indicado(a) por um amigo" className="mb-5">
+          Use o código <b>{code}</b> ao escolher o plano e ganhe o 1º mês grátis. Ele já fica salvo neste aparelho.
+        </Alert>
+      )}
       <ol className="space-y-4">
         {[
           ["Compre a tag", "Com a equipe PETGPS ou numa clínica ou pet shop parceiro."],
@@ -81,7 +91,7 @@ export function Register() {
         ))}
       </ol>
       <div className="mt-7 space-y-2.5">
-        <a href={salesWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="block"><Button size="lg" variant="secondary" block>Falar com a PETGPS</Button></a>
+        <a href={salesWhatsAppUrl(msg)} target="_blank" rel="noopener noreferrer" className="block"><Button size="lg" variant="secondary" block>Falar com a PETGPS</Button></a>
         <Link to="/entrar" className="block"><Button size="lg" variant="outline" block>Já recebi o convite: entrar</Button></Link>
       </div>
       <p className="mt-5 text-center text-[12.5px] text-fg-3">O convite expirou? Use <Link className={linkCls} to="/esqueci-senha">Esqueci minha senha</Link> com o mesmo e-mail.</p>

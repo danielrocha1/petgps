@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Activity, AlertTriangle, BellRing, Camera, CheckCircle2, ChevronRight, ExternalLink, Heart, MapPin, Nfc, PawPrint, Plus, ShieldAlert, ShieldCheck, Trash2,
@@ -9,12 +9,24 @@ import { useFetch } from "../../lib/hooks";
 import { ago, dt, g, label, petStatusLabel } from "../../lib/format";
 import { useAuth } from "../../lib/auth";
 import {
-  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, EmptyState, ErrorState, LoadingState, Modal, PageHeader, StatusBadge, Textarea, cx, useConfirm, useToast,
+  Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, EmptyState, ErrorState, LoadingState, Modal, PageHeader, StatusBadge, Tabs, Textarea, cx, useConfirm, useToast,
 } from "../../ds";
 import { PetEditForm, PetWizard, petFromApi, petToApi } from "../../components/PetForm";
+import { SubscriptionCard, useFullAccess } from "../../components/Paywall";
+import { PetHealth, DueBadge } from "../../components/PetHealth";
+import { PetGallery } from "../../components/PetGallery";
+
+const PET_LIMIT = 5;
+
+/** Botão de novo animal; desativado quando a conta já tem o máximo. */
+function NewPetButton({ count, size, variant, label = "Novo animal" }: { count: number; size?: "sm"; variant?: "outline"; label?: string }) {
+  const full = count >= PET_LIMIT;
+  const btn = <Button size={size} variant={variant} disabled={full} title={full ? `Cada conta pode ter até ${PET_LIMIT} animais` : undefined} icon={<Plus className={size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4"} />}>{label}</Button>;
+  return full ? btn : <Link to="/app/animais/novo">{btn}</Link>;
+}
 
 type PetRow = { id: string; name: string; species: string; breed: string | null; sex: string; status: string; photo_url: string | null; active_tags: number; last_scan_at: string | null };
-type Overview = { pets: number; active_tags: number; scans_30d: number; locations_30d: number; subscription_status: string | null; plan_name: string | null; email_verified: boolean;
+type Overview = { pets: number; pet_limit: number; full_access: boolean; active_tags: number; scans_30d: number; locations_30d: number; subscription_status: string | null; plan_name: string | null; email_verified: boolean;
   latest_locations: { id: string; pet_name: string; pet_photo_url: string | null; created_at: string; precision_level: string }[] };
 
 function PetPhoto({ src, name, className }: { src: string | null; name: string; className?: string }) {
@@ -31,6 +43,9 @@ export function Overview() {
   const [sp] = useSearchParams();
   const ov = useFetch<Overview>("/customer/overview");
   const pets = useFetch<{ items: PetRow[] }>("/customer/pets");
+  const upcoming = useFetch<{ items: { id: string; pet_id: string; pet_name: string; kind: string; name: string; next_due_on: string }[] }>("/customer/health/upcoming");
+  // A assinatura pode ter mudado desde o login: mantém o menu (cadeados) em dia.
+  useEffect(() => { if (me && ov.data && me.full_access !== ov.data.full_access) refresh(); }, [ov.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (ov.error) return <ErrorState message={ov.error} onRetry={ov.reload} />;
   if (!ov.data || !pets.data) return <LoadingState variant="page" />;
   const o = ov.data;
@@ -81,11 +96,26 @@ export function Overview() {
       <section aria-labelledby="meus-animais">
         <div className="mb-3 flex items-center justify-between">
           <h2 id="meus-animais" className="type-h2 text-fg">Meus animais</h2>
-          <Link to="/app/animais/novo"><Button size="sm" variant="outline" icon={<Plus className="h-3.5 w-3.5" />}>Adicionar</Button></Link>
+          <span className="flex items-center gap-3"><span className="text-[13px] text-fg-3 tabular">{o.pets} de {o.pet_limit}</span><NewPetButton count={o.pets} size="sm" variant="outline" label="Adicionar" /></span>
         </div>
         <PetGrid pets={pets.data.items} />
       </section>
 
+      {upcoming.data && upcoming.data.items.length > 0 && (
+        <Card padded={false}>
+          <div className="p-5 pb-2 sm:p-6 sm:pb-2"><CardHeader className="mb-0" title="Próximas doses" description="Vacinas e vermífugos da carteira de saúde" /></div>
+          <ul className="divide-y divide-line">
+            {upcoming.data.items.map((r) => (
+              <li key={r.id}><Link to={`/app/animais/${r.pet_id}?aba=saude`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-surface-2 sm:px-6">
+                <span className="min-w-0"><span className="block text-sm font-medium text-fg">{r.name}</span><span className="text-[12.5px] text-fg-3">{r.pet_name}</span></span>
+                <span className="flex items-center gap-2"><DueBadge date={r.next_due_on} /><ChevronRight className="h-4 w-4 text-fg-3" /></span>
+              </Link></li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {!o.full_access ? <SubscriptionCard title="Leituras e localizações" /> : (<>
       <div className="grid gap-4 lg:grid-cols-3">
         {[
           { l: "Leituras em 30 dias", v: o.scans_30d, i: Activity, to: "/app/leituras" },
@@ -114,11 +144,13 @@ export function Overview() {
           </ul>
         )}
       </Card>
+      </>)}
     </div>
   );
 }
 
 function PetGrid({ pets }: { pets: PetRow[] }) {
+  const full = useFullAccess();
   if (pets.length === 0) return (
     <EmptyState icon={<PawPrint className="h-5 w-5" />} title="Cadastre seu primeiro pet" action={<Link to="/app/animais/novo"><Button variant="secondary" icon={<Plus className="h-4 w-4" />}>Cadastrar pet</Button></Link>}>
       Leva cerca de 2 minutos. Depois é só vincular a tag PETGPS.
@@ -134,7 +166,7 @@ function PetGrid({ pets }: { pets: PetRow[] }) {
               <span className="absolute left-3 top-3">{p.status === "LOST" ? <Badge tone="danger" icon={<AlertTriangle />}>{g(p.sex, "Perdido")}</Badge> : p.active_tags > 0 ? <Badge tone="success" icon={<ShieldCheck />} className="bg-surface/90">{g(p.sex, "Protegido")}</Badge> : <Badge tone="warning" className="bg-surface/90">Sem tag ativa</Badge>}</span>
             </div>
             <div className="flex items-center justify-between gap-3 p-4">
-              <span className="min-w-0"><span className="block truncate type-h3 text-fg">{p.name}</span><span className="text-[13px] text-fg-3">{label("species", p.species)}{p.breed ? ` · ${p.breed}` : ""} · última leitura {ago(p.last_scan_at)}</span></span>
+              <span className="min-w-0"><span className="block truncate type-h3 text-fg">{p.name}</span><span className="text-[13px] text-fg-3">{label("species", p.species)}{p.breed ? ` · ${p.breed}` : ""}{full ? ` · última leitura ${ago(p.last_scan_at)}` : ""}</span></span>
               <ChevronRight className="h-5 w-5 shrink-0 text-fg-3 transition-transform group-hover:translate-x-0.5" />
             </div>
           </Link>
@@ -148,7 +180,7 @@ export function PetsPage() {
   const pets = useFetch<{ items: PetRow[] }>("/customer/pets");
   return (
     <>
-      <PageHeader title="Meus animais" description="Perfis que aparecem quando alguém lê a tag." actions={<Link to="/app/animais/novo"><Button icon={<Plus className="h-4 w-4" />}>Novo animal</Button></Link>} />
+      <PageHeader title="Meus animais" description={`Perfis que aparecem quando alguém lê a tag. Até ${PET_LIMIT} animais por conta.`} actions={<NewPetButton count={pets.data?.items.length ?? 0} />} />
       {pets.error ? <ErrorState message={pets.error} onRetry={pets.reload} /> : !pets.data ? <LoadingState variant="cards" rows={3} /> : <PetGrid pets={pets.data.items} />}
     </>
   );
@@ -208,6 +240,8 @@ export function PetDetail() {
   const confirm = useConfirm();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pet = useFetch<any>(`/customer/pets/${id}`);
+  const [sp, setSp] = useSearchParams();
+  const tab = (["perfil", "saude", "fotos"].includes(sp.get("aba") ?? "") ? sp.get("aba") : "perfil") as "perfil" | "saude" | "fotos";
   const [uploading, setUploading] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -290,10 +324,16 @@ export function PetDetail() {
         </Alert>
       )}
 
-      <Card>
-        <CardHeader title={`Perfil de ${p.name}`} description="As informações marcadas como públicas aparecem na página da tag." />
-        <PetEditForm key={p.updated_at} initial={petFromApi(p)} onSubmit={async (v) => { await api.put(`/customer/pets/${id}`, petToApi(v)); toast.success("Alterações salvas"); pet.reload(); }} />
-      </Card>
+      <Tabs className="mb-5" value={tab} onChange={(t) => setSp((s) => { s.set("aba", t); return s; }, { replace: true })}
+        items={[{ value: "perfil", label: "Perfil" }, { value: "saude", label: "Saúde" }, { value: "fotos", label: "Fotos", count: p.photos.length }]} />
+      {tab === "perfil" && (
+        <Card>
+          <CardHeader title={`Perfil de ${p.name}`} description="As informações marcadas como públicas aparecem na página da tag." />
+          <PetEditForm key={p.updated_at} initial={petFromApi(p)} onSubmit={async (v) => { await api.put(`/customer/pets/${id}`, petToApi(v)); toast.success("Alterações salvas"); pet.reload(); }} />
+        </Card>
+      )}
+      {tab === "saude" && <PetHealth petId={id} petName={p.name} />}
+      {tab === "fotos" && <PetGallery petId={id} petName={p.name} mainUrl={p.photo_url} photos={p.photos} onChange={pet.reload} />}
       <div className="mt-6 flex justify-center">
         <Button variant="ghost" className="text-danger" icon={<Trash2 className="h-4 w-4" />} onClick={remove}>Remover {p.name}</Button>
       </div>

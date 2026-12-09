@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -99,7 +100,7 @@ func (f *fakeMP) handle(w http.ResponseWriter, r *http.Request) {
 		var req mercadopago.PreapprovalRequest
 		json.Unmarshal(body, &req)
 		f.seq++
-		id := fmt.Sprintf("pre%d", f.seq)
+		id := fmt.Sprintf("pre%d-%d", time.Now().UnixNano(), f.seq) // único entre testes (banco compartilhado)
 		p := &mercadopago.Preapproval{ID: id, Status: "pending", ExternalReference: req.ExternalReference, InitPoint: "https://mp.test/checkout/" + id, AutoRecurring: req.AutoRecurring}
 		f.preapprovals[id] = p
 		out(p)
@@ -164,7 +165,11 @@ func newEnv(t *testing.T) *env {
 		SecretKey: []byte("test-secret-key-0123456789-abcdefghijkl"), SessionTTL: time.Hour,
 		MPWebhookSecret: testWebhookSecret, StorageDriver: "local", TrustProxy: true, PublicSignup: true,
 	}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var logOut io.Writer = io.Discard
+	if os.Getenv("PETGPS_TEST_LOG") != "" {
+		logOut = os.Stderr
+	}
+	log := slog.New(slog.NewTextHandler(logOut, nil))
 	store := &storage.Local{Dir: t.TempDir(), BaseURL: "http://api.test/media"}
 	s, err := New(cfg, pool, log, mercadopago.New(mp.srv.URL, "TEST-token"), store)
 	if err != nil {
@@ -181,8 +186,12 @@ type client struct {
 	ua      string
 }
 
+var clientSeq atomic.Int64
+
+// client cria um visitante com IP próprio (contador: no Windows o relógio tem baixa resolução e repetia IPs).
 func (e *env) client() *client {
-	return &client{e: e, cookies: map[string]string{}, ip: fmt.Sprintf("10.0.%d.%d", time.Now().UnixNano()%250, time.Now().UnixNano()%249+1), ua: "Mozilla/5.0 (Linux; Android 14) Mobile Safari"}
+	n := clientSeq.Add(1)
+	return &client{e: e, cookies: map[string]string{}, ip: fmt.Sprintf("10.%d.%d.%d", (n>>16)%250+1, (n>>8)%256, n%250+1), ua: "Mozilla/5.0 (Linux; Android 14) Mobile Safari"}
 }
 
 type resp struct {
@@ -194,13 +203,16 @@ type resp struct {
 func (c *client) do(method, path string, body any, hdr ...string) resp {
 	c.e.t.Helper()
 	var rd io.Reader
-	if body != nil {
+	ct := "application/json"
+	if raw, ok := body.(rawBody); ok {
+		rd, ct = bytes.NewReader(raw.Data), raw.ContentType
+	} else if body != nil {
 		b, _ := json.Marshal(body)
 		rd = bytes.NewReader(b)
 	}
 	req := httptest.NewRequest(method, path, rd)
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", ct)
 	}
 	req.Header.Set("Origin", testOrigin)
 	req.Header.Set("X-Test-No-Limit", "1")
@@ -262,6 +274,15 @@ func (e *env) customer() (*client, string) {
 	return c, id
 }
 
+// subscribe dá ao tutor uma assinatura ativa (AUTHORIZED) direto no banco.
+func (e *env) subscribe(userID string) {
+	e.t.Helper()
+	if _, err := e.s.DB.Exec(e.ctx, `INSERT INTO subscriptions(user_id, plan_id, status, external_reference, amount_cents, billing_frequency, billing_frequency_type)
+		SELECT $1::uuid, id, 'AUTHORIZED', 'test:'||$1::text, amount_cents, billing_frequency, billing_frequency_type FROM subscription_plans ORDER BY sort_order LIMIT 1`, userID); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *env) admin() *client {
 	email := uniqueEmail("admin")
 	if err := e.s.CreateAdmin(e.ctx, email, "Admin Teste", "senha-admin-123"); err != nil {
@@ -306,4 +327,10 @@ func (e *env) count(sql string, args ...any) int {
 		e.t.Fatal(err)
 	}
 	return n
+}
+
+// rawBody envia o corpo como está (ex.: multipart com foto).
+type rawBody struct {
+	ContentType string
+	Data        []byte
 }

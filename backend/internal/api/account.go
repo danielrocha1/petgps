@@ -124,6 +124,16 @@ func (s *Server) putNotifPrefs(c *fiber.Ctx) error {
 }
 
 func (s *Server) myNotifications(c *fiber.Ctx) error {
+	if p := mustPrincipal(c); p.Role == "CUSTOMER" {
+		ok, err := s.hasFullAccess(c.UserContext(), p.UserID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			// O histórico de notificações faz parte da assinatura; os alertas continuam saindo.
+			return c.JSON(fiber.Map{"items": []any{}, "locked": true})
+		}
+	}
 	pg := pageOf(c)
 	items, err := s.queryList(c.UserContext(), `SELECT id, channel, template, status, attempts, created_at, sent_at
 		FROM notification_logs WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, mustPrincipal(c).UserID, pg.Limit, pg.Offset)
@@ -150,6 +160,11 @@ func (s *Server) exportMyData(c *fiber.Ctx) error {
 		"consentimentos":        `SELECT purpose, granted, policy_version, created_at FROM consent_records WHERE user_id=$1 ORDER BY created_at`,
 		"notificacoes":          `SELECT channel, template, status, created_at, sent_at FROM notification_logs WHERE user_id=$1 ORDER BY created_at`,
 		"preferencias":          `SELECT * FROM notification_preferences WHERE user_id=$1`,
+		"saude":                 `SELECT h.* FROM pet_health h JOIN pets p ON p.id=h.pet_id WHERE p.owner_id=$1`,
+		"saude_registros":       `SELECT r.* FROM pet_health_records r JOIN pets p ON p.id=r.pet_id WHERE p.owner_id=$1 ORDER BY r.applied_on`,
+		"indicacoes":            `SELECT id, status, created_at, applied_at, applied_how FROM referral_rewards WHERE referrer_id=$1`,
+		"cupons_usados":         `SELECT c.code, r.created_at FROM coupon_redemptions r JOIN coupons c ON c.id=r.coupon_id WHERE r.user_id=$1`,
+		"aparelhos_push":        `SELECT id, user_agent, created_at, last_used_at FROM push_subscriptions WHERE user_id=$1`,
 		"sessoes":               `SELECT created_at, last_seen_at, user_agent, revoked_at FROM sessions WHERE user_id=$1`,
 	}
 	out := map[string]any{"gerado_em": s.Now().UTC(), "formato": "PETGPS export v1"}
@@ -220,7 +235,8 @@ func (s *Server) anonymizeUser(ctx context.Context, userID string) ([]string, er
 	}
 	defer tx.Rollback(ctx)
 	var keys []string
-	rows, err := tx.Query(ctx, `SELECT photo_key FROM pets WHERE owner_id=$1 AND photo_key IS NOT NULL`, userID)
+	rows, err := tx.Query(ctx, `SELECT photo_key FROM pets WHERE owner_id=$1 AND photo_key IS NOT NULL
+		UNION ALL SELECT ph.photo_key FROM pet_photos ph JOIN pets p ON p.id=ph.pet_id WHERE p.owner_id=$1`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -242,6 +258,10 @@ func (s *Server) anonymizeUser(ctx context.Context, userID string) ([]string, er
 		`UPDATE pets SET name='Removido', breed=NULL, color=NULL, birth_date=NULL, photo_key=NULL, status='INACTIVE',
 		   deleted_at=COALESCE(deleted_at, now()) WHERE owner_id=$1`,
 		`DELETE FROM notification_preferences WHERE user_id=$1`,
+		`DELETE FROM push_subscriptions WHERE user_id=$1`,
+		`DELETE FROM pet_health WHERE pet_id IN (SELECT id FROM pets WHERE owner_id=$1)`,
+		`DELETE FROM pet_health_records WHERE pet_id IN (SELECT id FROM pets WHERE owner_id=$1)`,
+		`DELETE FROM pet_photos WHERE pet_id IN (SELECT id FROM pets WHERE owner_id=$1)`,
 		`UPDATE notification_logs SET recipient='removido', payload='{}' WHERE user_id=$1`,
 		`UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`,
 		`DELETE FROM user_tokens WHERE user_id=$1`,
@@ -251,7 +271,7 @@ func (s *Server) anonymizeUser(ctx context.Context, userID string) ([]string, er
 			return nil, err
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET email='excluido+'||id||'@invalid.petgps', name='Conta excluída', phone=NULL,
+	if _, err := tx.Exec(ctx, `UPDATE users SET email='excluido+'||id||'@invalid.petgps', name='Conta excluída', phone=NULL, referral_code=NULL,
 		password_hash=$2, status='DELETED', deleted_at=now(), updated_at=now() WHERE id=$1`, userID, "!"+random); err != nil {
 		return nil, err
 	}
@@ -308,6 +328,11 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 	if err := s.RunRetention(ctx); err != nil {
 		s.Log.Error("retenção", "err", err)
 	}
+	health := time.NewTicker(time.Hour)
+	defer health.Stop()
+	if err := s.RunHealthReminders(ctx); err != nil {
+		s.Log.Error("lembretes de saúde", "err", err)
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -318,6 +343,13 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 			}
 		case <-webhooks.C:
 			s.retryPaymentEvents(ctx)
+		case <-health.C:
+			if err := s.RunHealthReminders(ctx); err != nil {
+				s.Log.Error("lembretes de saúde", "err", err)
+			}
+			if err := s.RunReferralCredits(ctx); err != nil {
+				s.Log.Error("créditos de indicação", "err", err)
+			}
 		}
 	}
 }

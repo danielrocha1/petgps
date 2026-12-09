@@ -155,7 +155,7 @@ function PlanModal({ plan, onClose, onDone }: { plan: Plan | null; onClose: () =
         <div className="grid gap-4 sm:grid-cols-3">
           <Input label="Compromisso (meses)" type="number" min={0} hint="0 = sem fidelidade" {...f.bind("commitment_months")} />
           <Input label="Adesão (R$)" inputMode="decimal" {...f.bind("setup_fee")} error={f.errors.setup_fee_cents} />
-          <Input label="Animais por assinatura" type="number" min={1} {...f.bind("max_pets")} />
+          <Input label="Animais por assinatura" type="number" value="5" readOnly disabled hint="Regra fixa: até 5 animais por conta" />
         </div>
         {v.amount && Number.isFinite(monthly) && (
           <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
@@ -336,7 +336,7 @@ export function AdminCommissions() {
   };
   return (
     <>
-      <PageHeader title="Comissões" description="Geradas automaticamente quando o Mercado Pago confirma uma venda de origem de parceiro. Estornos cancelam a comissão." />
+      <PageHeader title="Comissões" description={<>Geradas automaticamente quando o Mercado Pago confirma uma venda de origem de parceiro. Estornos cancelam a comissão. O pagamento ao parceiro é feito pelo fechamento mensal em <a className="font-semibold text-secondary underline dark:text-peach" href="/admin/repasses">Repasses</a>.</>} />
       <DataTable<CommRow>
         path={`/admin/commissions?x=1${status ? `&status=${status}` : ""}${period ? `&period=${period}` : ""}`} reloadKey={key} exportHref="/api/admin/export/commissions" caption="Comissões"
         empty={{ title: "Nenhuma comissão no filtro", icon: <Wallet className="h-5 w-5" /> }}

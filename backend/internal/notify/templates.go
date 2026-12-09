@@ -84,6 +84,37 @@ Se {{.pet_name}} estiver perdid{{.g}}, marque-{{.g}} como perdid{{.g}} no painel
 		Body:    "Olá, {{.name}}! {{.partner_name}} criou sua conta PETGPS. Defina sua senha pelo link abaixo (expira em 48 horas) para acompanhar seus animais, tags e alertas.",
 		CTA:     "Definir senha", CTAKey: "link",
 	},
+	"push_test": {
+		Subject: "Notificações ativadas",
+		Body:    "Pronto! Este aparelho vai receber os alertas do PETGPS na hora.",
+		CTA:     "Abrir painel", CTAKey: "panel_url",
+	},
+	"health_reminder": {
+		Subject: "{{.pet_name}}: {{.record_name}} {{.due_text}}",
+		Body: `Lembrete da carteira de saúde de {{.pet_name}}: {{.record_kind}} "{{.record_name}}" {{.due_text}} ({{.due_date}}).
+
+Última aplicação: {{.applied_date}}.
+
+Depois de aplicar, registre a nova dose na carteira de saúde para receber o próximo lembrete.`,
+		CTA: "Abrir carteira de saúde", CTAKey: "panel_url",
+	},
+	"referral_earned": {
+		Subject: "Você ganhou 1 mês grátis no PETGPS",
+		Body: `Olá, {{.name}}! {{.friend}} assinou o PETGPS com a sua indicação e você ganhou 1 mês grátis.
+
+Se você já assina, a próxima mensalidade não será cobrada. Se ainda não assina, o mês grátis vale na sua assinatura.`,
+		CTA: "Ver minhas indicações", CTAKey: "panel_url",
+	},
+	"payout_paid": {
+		Subject: "Repasse PETGPS de {{.period}} pago: {{.amount}}",
+		Body: `Olá, {{.name}}! O repasse das suas comissões de {{.period}} foi pago.
+
+Valor: {{.amount}}
+Referência do pagamento: {{.reference}}
+
+O extrato e o comprovante estão no painel do parceiro, em Repasses.`,
+		CTA: "Ver extrato", CTAKey: "panel_url",
+	},
 	"partner_invite": {
 		Subject: "Seu acesso ao painel PETGPS de {{.partner_name}}",
 		Body:    "Olá, {{.name}}! Você foi adicionado(a) à equipe de {{.partner_name}} no PETGPS. Defina sua senha pelo link abaixo (expira em 48 horas).",

@@ -44,6 +44,7 @@ export const LABELS: Record<string, Record<string, string>> = {
     tag_blocked: "Tag bloqueada", subscription_authorized: "Assinatura aprovada", payment_rejected: "Pagamento recusado",
     subscription_cancelled: "Assinatura cancelada", profile_changed: "Alteração de cadastro", email_verify: "Verificação de e-mail",
     password_reset: "Redefinição de senha", partner_invite: "Convite de equipe", customer_invite: "Convite de cliente",
+    health_reminder: "Lembrete de saúde", push_test: "Teste de notificação", referral_earned: "Mês grátis por indicação", payout_paid: "Repasse pago",
   },
 };
 

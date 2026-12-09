@@ -118,6 +118,7 @@ func run(log *slog.Logger) error {
 		if cfg.WhatsAppToken != "" && cfg.WhatsAppPhoneNumberID != "" {
 			senders[notify.WhatsApp] = &notify.WhatsAppSender{Token: cfg.WhatsAppToken, PhoneNumberID: cfg.WhatsAppPhoneNumberID, Lang: cfg.WhatsAppTemplateLang}
 		}
+		senders[notify.Push] = &notify.PushSender{Pool: pool, Keys: srv.VAPIDKeys, Subscriber: cfg.VAPIDSubscriber}
 		w := &notify.Worker{Pool: pool, Senders: senders, BaseURL: cfg.PublicBaseURL, Log: log}
 		go w.Run(ctx, 2*time.Second)
 		go srv.RunMaintenance(ctx)

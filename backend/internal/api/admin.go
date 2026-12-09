@@ -595,13 +595,17 @@ func (s *Server) adminSetCommissionStatus(c *fiber.Ctx) error {
 	if from == nil {
 		return apiErr(422, "validation", "status inválido")
 	}
+	// comissões dentro de um repasse mudam pelo repasse (pagar/desfazer), não individualmente
 	tag, err := s.DB.Exec(c.UserContext(), `UPDATE partner_commissions SET status=$2, paid_at = CASE WHEN $2='PAID' THEN now() ELSE paid_at END, updated_at=now()
-		WHERE id=$1 AND status = ANY($3)`, id, r.Status, from)
+		WHERE id=$1 AND status = ANY($3) AND (payout_id IS NULL OR $2='CANCELLED')`, id, r.Status, from)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return apiErr(409, "invalid_state", "transição não permitida")
+	}
+	if _, err := s.DB.Exec(c.UserContext(), recomputePayoutSQL+`po.id = (SELECT payout_id FROM partner_commissions WHERE id=$1)`, id); err != nil {
+		return err
 	}
 	s.audit(c, nil, "admin.commission_status", "commission", id, map[string]any{"status": r.Status})
 	return c.JSON(fiber.Map{"id": id, "status": r.Status})
@@ -661,7 +665,7 @@ func (s *Server) adminAudit(c *fiber.Ctx) error {
 }
 
 func (s *Server) adminGetSettings(c *fiber.Ctx) error {
-	items, err := s.queryList(c.UserContext(), `SELECT key, value, updated_at FROM app_settings ORDER BY key`)
+	items, err := s.queryList(c.UserContext(), `SELECT key, value, updated_at FROM app_settings WHERE key <> 'vapid_keys' ORDER BY key`)
 	if err != nil {
 		return err
 	}
@@ -678,6 +682,7 @@ func (s *Server) adminPutSetting(c *fiber.Ctx) error {
 		"retention":       {"location_days": "int", "scan_ip_hash_days": "int", "notification_log_days": "int"},
 		"billing":         {"require_subscription_for_alerts": "bool"},
 		"policy_versions": {"terms": "string", "privacy": "string", "location": "string"},
+		"referrals":       {"auto_apply": "bool"},
 	}
 	sc, ok := schemas[key]
 	if !ok {

@@ -5,3 +5,6 @@ export const SALES_WHATSAPP = "5521988628452";
 export function salesWhatsAppUrl(text = "Olá! Quero saber mais sobre a tag PETGPS.") {
   return `https://wa.me/${SALES_WHATSAPP}?text=${encodeURIComponent(text)}`;
 }
+
+/** Código de indicação de um amigo guardado neste aparelho (link /cadastro?indicacao=CODIGO). */
+export const REFERRAL_KEY = "petgps_indicacao";
