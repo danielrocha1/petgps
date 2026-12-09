@@ -227,7 +227,7 @@ func (s *Server) mySubscription(c *fiber.Ctx) error {
 	items, err := s.queryList(c.UserContext(), `SELECT s.id, s.status, s.amount_cents, s.billing_frequency, s.billing_frequency_type,
 		s.commitment_months, s.commitment_ends_at, s.max_pets, s.setup_fee_cents, s.setup_fee_paid_at, s.init_point, s.started_at,
 		s.next_billing_at, s.cancelled_at, s.created_at, sp.name AS plan_name, sp.code AS plan_code,
-		s.list_amount_cents, s.free_months, s.first_charge_at, s.credit_resume_at, co.code AS coupon_code
+		s.list_amount_cents, s.free_months, s.first_charge_at, s.credit_resume_at, co.code AS coupon_code, (s.external_reference LIKE 'pix:%') AS pix
 		FROM subscriptions s JOIN subscription_plans sp ON sp.id=s.plan_id LEFT JOIN coupons co ON co.id=s.coupon_id
 		WHERE s.user_id=$1 ORDER BY (s.status IN ('AUTHORIZED','PAUSED')) DESC, s.created_at DESC LIMIT 1`, p.UserID)
 	if err != nil {
@@ -356,6 +356,111 @@ func (s *Server) subscribe(c *fiber.Ctx) error {
 	return c.Status(201).JSON(out)
 }
 
+// payWithPix: pagamento avulso por Pix de UM ciclo do plano (sem renovação automática; a assinatura
+// do Mercado Pago só aceita cartão/saldo). Ao aprovar, o webhook ativa a assinatura até o fim do ciclo.
+func (s *Server) payWithPix(c *fiber.Ctx) error {
+	var r struct {
+		PlanID string `json:"plan_id"`
+	}
+	if err := bind(c, &r); err != nil {
+		return err
+	}
+	p := mustPrincipal(c)
+	if !p.EmailVerified {
+		return apiErr(403, "email_not_verified", "confirme seu e-mail antes de assinar")
+	}
+	if !s.MP.Configured() {
+		return errBillingUnavailable
+	}
+	ctx := c.UserContext()
+	plan, err := s.loadPlanTerms(ctx, r.PlanID)
+	if err != nil {
+		return err
+	}
+	var live bool
+	if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND status IN ('AUTHORIZED','PAUSED'))`, p.UserID).Scan(&live); err != nil {
+		return err
+	}
+	if live {
+		return apiErr(409, "already_subscribed", "você já possui uma assinatura ativa; cancele-a antes de trocar de plano")
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE subscriptions SET status='EXPIRED', updated_at=now() WHERE user_id=$1 AND status='PENDING'`, p.UserID); err != nil {
+		return err
+	}
+	if err := releaseAbandonedCredits(ctx, tx); err != nil {
+		return err
+	}
+	var subID string
+	if err := tx.QueryRow(ctx, `WITH n AS (SELECT gen_random_uuid() AS id)
+		INSERT INTO subscriptions(id, user_id, plan_id, partner_id, external_reference, amount_cents, billing_frequency,
+		billing_frequency_type, commitment_months, max_pets, setup_fee_cents, list_amount_cents)
+		SELECT n.id, $1, $2, u.origin_partner_id, 'pix:'||n.id, $3, $4, $5, 0, $6, $7, $3 FROM n, users u WHERE u.id=$1 RETURNING id`,
+		p.UserID, r.PlanID, plan.Amount, plan.Freq, plan.Typ, plan.MaxPets, plan.Setup).Scan(&subID); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	pay, err := s.MP.CreatePixPayment(ctx, "petgps-pix-"+subID, mercadopago.PixPaymentRequest{
+		TransactionAmount: float64(plan.Amount) / 100,
+		Description:       "PETGPS - Plano " + plan.Name + " (Pix)",
+		ExternalReference: "pix:" + subID,
+		NotificationURL:   s.Cfg.APIBaseURL + "/api/webhooks/mercadopago?source_news=webhooks",
+		DateOfExpiration:  s.Now().Add(24 * time.Hour).UTC().Format("2006-01-02T15:04:05.000Z"),
+		Payer:             map[string]string{"email": p.Email},
+	})
+	if err != nil {
+		_, _ = s.DB.Exec(ctx, `UPDATE subscriptions SET status='EXPIRED', updated_at=now() WHERE id=$1`, subID)
+		s.Log.Error("mercado pago: criar pix", "sub", subID, "err", err)
+		return apiErr(502, "mp_error", "não foi possível gerar o Pix agora; tente novamente")
+	}
+	td := pay.PointOfInteraction.TransactionData
+	if _, err := s.DB.Exec(ctx, `UPDATE subscriptions SET init_point=$2, updated_at=now() WHERE id=$1`, subID, td.TicketURL); err != nil {
+		return err
+	}
+	s.audit(c, nil, "subscription.pix_started", "subscription", subID, map[string]any{"plan_id": r.PlanID, "mp_payment_id": pay.ID})
+	return c.Status(201).JSON(fiber.Map{"id": subID, "amount_cents": plan.Amount, "qr_code": td.QRCode, "qr_code_base64": td.QRCodeBase64, "ticket_url": td.TicketURL})
+}
+
+// activatePixSubscription ativa a assinatura paga por Pix até o fim do ciclo pago.
+func (s *Server) activatePixSubscription(ctx context.Context, subID string) error {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var userID, email, planName string
+	err = tx.QueryRow(ctx, `UPDATE subscriptions s SET status='AUTHORIZED', started_at=COALESCE(started_at, now()),
+		next_billing_at = now() + CASE WHEN s.billing_frequency_type='days' THEN make_interval(days => s.billing_frequency)
+			ELSE make_interval(months => s.billing_frequency) END, updated_at=now()
+		FROM users u, subscription_plans sp WHERE s.id=$1 AND s.status IN ('PENDING','EXPIRED') AND u.id=s.user_id AND sp.id=s.plan_id
+		RETURNING s.user_id, u.email, sp.name`, subID).Scan(&userID, &email, &planName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // já ativa (notificação repetida) ou cancelada
+	}
+	if isUniqueViolation(err, "subscriptions_one_live_per_user") {
+		return fmt.Errorf("assinatura Pix %s paga, mas o usuário já tem outra ativa: revisão manual", subID)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := notify.Enqueue(ctx, tx, notify.Notification{UserID: &userID, Channel: notify.Email, Template: "subscription_authorized",
+		Recipient: email, DedupeKey: "sub_authorized:" + subID + ":PENDING",
+		Payload: map[string]any{"plan_name": planName, "when": fmtWhen(s.Now()), "panel_url": s.Cfg.PublicBaseURL + "/app/assinatura"}}); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO audit_logs(action, entity_type, entity_id, metadata) VALUES ('subscription.status_synced','subscription',$1,$2)`,
+		subID, map[string]any{"from": "PENDING", "to": "AUTHORIZED", "source": "pix"}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (s *Server) changeMySubscription(c *fiber.Ctx, from []string, mpStatus, action string) error {
 	p := mustPrincipal(c)
 	if !s.MP.Configured() {
@@ -366,6 +471,14 @@ func (s *Server) changeMySubscription(c *fiber.Ctx, from []string, mpStatus, act
 	var mpID *string
 	err := s.DB.QueryRow(ctx, `SELECT id, mp_preapproval_id FROM subscriptions WHERE user_id=$1 AND status = ANY($2) ORDER BY created_at DESC LIMIT 1`,
 		p.UserID, from).Scan(&subID, &mpID)
+	if err == nil && mpID == nil && mpStatus == "cancelled" {
+		// paga por Pix: não existe assinatura no Mercado Pago, cancela só aqui
+		if _, err := s.DB.Exec(ctx, `UPDATE subscriptions SET status='CANCELLED', cancelled_at=now(), cancel_reason='customer', updated_at=now() WHERE id=$1`, subID); err != nil {
+			return err
+		}
+		s.audit(c, nil, "subscription."+action, "subscription", subID, map[string]any{"source": "pix"})
+		return s.mySubscription(c)
+	}
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && mpID == nil) {
 		return apiErr(409, "invalid_state", "nenhuma assinatura em estado compatível com esta ação")
 	}
@@ -827,6 +940,8 @@ func (s *Server) handleMPResource(ctx context.Context, topic, id string) error {
 		switch {
 		case strings.HasPrefix(ref, "setup:"):
 			kind, subID = "SETUP_FEE", strings.TrimPrefix(ref, "setup:")
+		case strings.HasPrefix(ref, "pix:"):
+			kind, subID = "SUBSCRIPTION", strings.TrimPrefix(ref, "pix:")
 		case strings.HasPrefix(ref, "sub:"):
 			// cobranças de assinatura chegam como "subscription_authorized_payment"; evita contar duas vezes
 			return errIgnore{"pagamento de assinatura tratado via authorized_payment"}
@@ -847,7 +962,13 @@ func (s *Server) handleMPResource(ctx context.Context, topic, id string) error {
 			now := s.Now()
 			pu.PaidAt = &now
 		}
-		return s.recordPayment(ctx, pu)
+		if err := s.recordPayment(ctx, pu); err != nil {
+			return err
+		}
+		if strings.HasPrefix(ref, "pix:") && st == "APPROVED" {
+			return s.activatePixSubscription(ctx, subID)
+		}
+		return nil
 	}
 	return errIgnore{"tópico não utilizado: " + topic}
 }

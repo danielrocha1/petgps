@@ -958,3 +958,56 @@ func TestLostReport(t *testing.T) {
 		t.Fatalf("relato não foi apagado: %s", d3.Body)
 	}
 }
+
+func TestPixPayment(t *testing.T) {
+	e := newEnv(t)
+	c := e.client()
+	email := uniqueEmail("pix")
+	r := c.do("POST", "/api/auth/register", map[string]any{"name": "Cliente Pix", "email": email, "password": "senha-forte-123", "accept_terms": true})
+	expect(t, r, 201)
+	uid := r.str("id")
+	e.s.DB.Exec(e.ctx, `UPDATE users SET email_verified_at=now() WHERE id=$1`, uid)
+	var monthly string
+	e.s.DB.QueryRow(e.ctx, `SELECT id FROM subscription_plans WHERE code='mensal'`).Scan(&monthly)
+
+	r = c.do("POST", "/api/customer/subscription/pix", map[string]any{"plan_id": monthly})
+	expect(t, r, 201)
+	subID := r.str("id")
+	if r.str("qr_code") == "" || !strings.HasPrefix(r.str("ticket_url"), "https://mp.test/pix/") {
+		t.Fatalf("pix: %s", r.Body)
+	}
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE id=$1 AND status='PENDING' AND external_reference='pix:'||id::text AND mp_preapproval_id IS NULL`, subID); n != 1 {
+		t.Fatal("assinatura Pix pendente não criada")
+	}
+
+	// Pix pago → webhook de pagamento → assinatura ativa por 1 ciclo
+	var payID string
+	e.mp.set(func() {
+		for id, p := range e.mp.payments {
+			if p.ExternalReference == "pix:"+subID {
+				payID = id
+				p.Status, p.DateApproved = "approved", time.Now().Format(time.RFC3339)
+			}
+		}
+	})
+	expect(t, e.webhook("payment", payID, "req-pix-1", true), 200)
+	expect(t, e.webhook("payment", payID, "req-pix-2", true), 200) // reentrega
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE id=$1 AND status='AUTHORIZED' AND next_billing_at > now() + interval '27 days'`, subID); n != 1 {
+		t.Fatal("assinatura Pix não ativada após pagamento")
+	}
+	if n := e.count(`SELECT count(*) FROM payments WHERE subscription_id=$1 AND kind='SUBSCRIPTION' AND status='APPROVED'`, subID); n != 1 {
+		t.Fatalf("pagamento Pix registrado: %d", n)
+	}
+	r = c.do("GET", "/api/customer/subscription", nil)
+	if r.JSON["subscription"].(map[string]any)["pix"] != true {
+		t.Fatalf("flag pix: %s", r.Body)
+	}
+
+	// pausa não existe para Pix; cancelamento é local
+	expect(t, c.do("POST", "/api/customer/subscription/pause", nil), 409)
+	r = c.do("POST", "/api/customer/subscription/cancel", nil)
+	expect(t, r, 200)
+	if r.JSON["subscription"].(map[string]any)["status"] != "CANCELLED" {
+		t.Fatalf("cancelamento Pix: %s", r.Body)
+	}
+}

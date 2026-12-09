@@ -135,6 +135,22 @@ func (f *fakeMP) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out(p)
+	case r.Method == "POST" && r.URL.Path == "/v1/payments":
+		var req mercadopago.PixPaymentRequest
+		json.Unmarshal(body, &req)
+		if req.PaymentMethodID != "pix" {
+			w.WriteHeader(400)
+			return
+		}
+		f.seq++
+		id := time.Now().UnixNano()/1000 + int64(f.seq)
+		f.payments[fmt.Sprint(id)] = &mercadopago.Payment{ID: id, Status: "pending", TransactionAmount: req.TransactionAmount, ExternalReference: req.ExternalReference}
+		var pp mercadopago.PixPayment
+		pp.ID, pp.Status = id, "pending"
+		pp.PointOfInteraction.TransactionData.QRCode = "00020126pix-copia-e-cola"
+		pp.PointOfInteraction.TransactionData.QRCodeBase64 = "iVBORw0KGgo="
+		pp.PointOfInteraction.TransactionData.TicketURL = fmt.Sprintf("https://mp.test/pix/%d", id)
+		out(pp)
 	case r.Method == "POST" && r.URL.Path == "/checkout/preferences":
 		out(mercadopago.Preference{ID: "pref1", InitPoint: "https://mp.test/pref/1"})
 	case r.Method == "POST" && r.URL.Path == "/preapproval_plan":
