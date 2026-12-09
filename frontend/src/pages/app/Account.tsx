@@ -18,7 +18,6 @@ type Plan = { id: string; name: string; description: string; amount_cents: numbe
 type Sub = { id: string; status: string; plan_name: string; amount_cents: number; billing_frequency: number; billing_frequency_type: string; commitment_months: number;
   commitment_ends_at: string | null; setup_fee_cents: number; setup_fee_paid_at: string | null; init_point: string | null; started_at: string | null; next_billing_at: string | null; cancelled_at: string | null; max_pets: number;
   list_amount_cents: number | null; free_months: number; first_charge_at: string | null; credit_resume_at: string | null; coupon_code: string | null; pix?: boolean };
-type Pix = { id: string; amount_cents: number; qr_code: string; qr_code_base64: string; ticket_url: string };
 type Offer = { list_amount_cents: number; amount_cents: number; setup_fee_cents: number; free_months: number; coupon_months: number; friend_month: boolean; credit_months: number; coupon_code: string | null; coupon_text: string | null };
 type SubResp = { subscription: Sub | null; billing_enabled: boolean; last_payment: { status: string; reason?: string; amount_cents: number; created_at: string } | null };
 
@@ -34,7 +33,6 @@ export function SubscriptionPage() {
   const pays = useFetch<{ items: { id: string; kind: string; status: string; amount_cents: number; created_at: string; paid_at: string | null }[] }>("/customer/payments");
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
-  const [pix, setPix] = useState<Pix | null>(null);
   // cupom e código de amigo (o código também pode vir do link de indicação)
   const [coupon, setCoupon] = useState(sp.get("cupom") ?? "");
   const [friend, setFriend] = useState(() => { try { return sp.get("indicacao") ?? localStorage.getItem(REFERRAL_KEY) ?? ""; } catch { return sp.get("indicacao") ?? ""; } });
@@ -71,9 +69,6 @@ export function SubscriptionPage() {
     try { await fn(); } catch (e) { toast.error("Não foi possível concluir", (e as Error).message); } finally { setBusy(null); }
   };
   const subscribe = (planId: string) => run(planId, async () => { window.location.href = (await api.post<{ init_point: string }>("/customer/subscription", { plan_id: planId, coupon_code: coupon.trim(), referral_code: friend.trim() })).init_point; });
-  const payPix = (planId: string) => run("pix:" + planId, async () => { setPix(await api.post<Pix>("/customer/subscription/pix", { plan_id: planId })); sub.reload(); });
-  const copyPix = async () => { if (!pix) return; try { await navigator.clipboard.writeText(pix.qr_code); toast.success("Código Pix copiado", "Cole no app do seu banco."); } catch { toast.error("Não foi possível copiar", "Selecione o código e copie manualmente."); } };
-  const pixPaid = async () => { const r = await api.get<SubResp>("/customer/subscription"); sub.setData(r); pays.reload(); if (r.subscription?.status === "AUTHORIZED") { setPix(null); toast.success("Pagamento confirmado", "Sua assinatura está ativa."); } else toast.info("Ainda aguardando o Pix", "A confirmação chega em poucos segundos depois do pagamento."); };
   const change = async (what: "cancel" | "pause" | "reactivate") => {
     const s = sub.data?.subscription;
     if (what === "cancel" && !(await confirm({
@@ -94,20 +89,6 @@ export function SubscriptionPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Assinatura" description="Cobrança recorrente no cartão, processada com segurança pelo Mercado Pago." />
-      <Modal open={!!pix} onClose={() => setPix(null)} title="Pague com Pix" description={pix ? <>Valor: <b>{brl(pix.amount_cents)}</b>. O código vale por 24 horas.</> : undefined}
-        footer={<><Button variant="ghost" onClick={() => setPix(null)}>Fechar</Button><Button onClick={pixPaid}>Já paguei</Button></>}>
-        {pix && (
-          <div className="space-y-4 text-center">
-            {pix.qr_code_base64 && <img src={`data:image/png;base64,${pix.qr_code_base64}`} alt="QR Code Pix" className="mx-auto h-56 w-56 rounded-lg border border-line bg-white p-2" />}
-            <p className="text-[13px] text-fg-2">Abra o app do seu banco, escolha Pix e leia o QR Code — ou copie o código abaixo.</p>
-            <textarea readOnly value={pix.qr_code} className="h-20 w-full resize-none rounded-lg border border-line bg-surface-2 p-2 font-mono text-[11px] text-fg-2" onFocus={(e) => e.currentTarget.select()} />
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button variant="secondary" onClick={copyPix}>Copiar código Pix</Button>
-              {pix.ticket_url && <a href={pix.ticket_url} target="_blank" rel="noreferrer"><Button variant="outline">Abrir no Mercado Pago</Button></a>}
-            </div>
-          </div>
-        )}
-      </Modal>
       {checking && <Alert tone="info" title="Confirmando com o Mercado Pago…">Isso leva só alguns segundos.</Alert>}
       {!sub.data.billing_enabled && <Alert tone="warning" title="Pagamentos temporariamente indisponíveis">Tente novamente mais tarde. Nenhuma cobrança foi feita.</Alert>}
       {!me?.email_verified && <Alert tone="warning" title="Confirme seu e-mail para assinar">Enviamos um link para {me?.email}.</Alert>}
@@ -213,8 +194,7 @@ export function SubscriptionPage() {
                   </ul>
                   <div className="mt-auto pt-6">
                     <Button block variant={featured ? "secondary" : "primary"} disabled={!canBuy} loading={busy === p.id} onClick={() => subscribe(p.id)}>Assinar {p.name}</Button>
-                    <Button block variant="outline" className="mt-2" disabled={!canBuy} loading={busy === "pix:" + p.id} onClick={() => payPix(p.id)}>Pagar com Pix</Button>
-                    <p className="mt-2 text-center text-[12px] text-fg-3">Cartão: cobrança automática no Mercado Pago. Pix: paga só este período, sem renovação automática.</p>
+                    <p className="mt-2 text-center text-[12px] text-fg-3">Você será levado ao Mercado Pago</p>
                   </div>
                 </Card>
               );

@@ -970,26 +970,22 @@ func TestPixPayment(t *testing.T) {
 	var monthly string
 	e.s.DB.QueryRow(e.ctx, `SELECT id FROM subscription_plans WHERE code='mensal'`).Scan(&monthly)
 
-	r = c.do("POST", "/api/customer/subscription/pix", map[string]any{"plan_id": monthly})
-	expect(t, r, 201)
-	subID := r.str("id")
-	if r.str("qr_code") == "" || !strings.HasPrefix(r.str("ticket_url"), "https://mp.test/pix/") {
-		t.Fatalf("pix: %s", r.Body)
+	// o botão de Pix saiu do site, mas assinaturas Pix já criadas continuam sendo ativadas pelo webhook
+	expect(t, c.do("POST", "/api/customer/subscription/pix", map[string]any{"plan_id": monthly}), 404)
+	var subID string
+	if err := e.s.DB.QueryRow(e.ctx, `WITH n AS (SELECT gen_random_uuid() AS id)
+		INSERT INTO subscriptions(id, user_id, plan_id, external_reference, amount_cents, billing_frequency, billing_frequency_type)
+		SELECT n.id, $1, $2, 'pix:'||n.id, 1990, 1, 'months' FROM n RETURNING id`, uid, monthly).Scan(&subID); err != nil {
+		t.Fatal(err)
 	}
-	if n := e.count(`SELECT count(*) FROM subscriptions WHERE id=$1 AND status='PENDING' AND external_reference='pix:'||id::text AND mp_preapproval_id IS NULL`, subID); n != 1 {
-		t.Fatal("assinatura Pix pendente não criada")
-	}
+	pid := time.Now().UnixNano() / 1000
+	payID := fmt.Sprint(pid)
+	e.mp.set(func() {
+		e.mp.payments[payID] = &mercadopago.Payment{ID: pid, Status: "pending", TransactionAmount: 19.9, ExternalReference: "pix:" + subID}
+	})
 
 	// Pix pago → webhook de pagamento → assinatura ativa por 1 ciclo
-	var payID string
-	e.mp.set(func() {
-		for id, p := range e.mp.payments {
-			if p.ExternalReference == "pix:"+subID {
-				payID = id
-				p.Status, p.DateApproved = "approved", time.Now().Format(time.RFC3339)
-			}
-		}
-	})
+	e.mp.set(func() { e.mp.payments[payID].Status, e.mp.payments[payID].DateApproved = "approved", time.Now().Format(time.RFC3339) })
 	expect(t, e.webhook("payment", payID, "req-pix-1", true), 200)
 	expect(t, e.webhook("payment", payID, "req-pix-2", true), 200) // reentrega
 	if n := e.count(`SELECT count(*) FROM subscriptions WHERE id=$1 AND status='AUTHORIZED' AND next_billing_at > now() + interval '27 days'`, subID); n != 1 {

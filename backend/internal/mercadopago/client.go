@@ -208,35 +208,6 @@ func (c *Client) CreatePreference(ctx context.Context, idem string, r Preference
 	return &out, c.do(ctx, http.MethodPost, "/checkout/preferences", idem, r, &out)
 }
 
-// PixPaymentRequest cria um pagamento avulso por Pix (POST /v1/payments).
-type PixPaymentRequest struct {
-	TransactionAmount float64           `json:"transaction_amount"`
-	Description       string            `json:"description"`
-	PaymentMethodID   string            `json:"payment_method_id"` // "pix"
-	ExternalReference string            `json:"external_reference"`
-	NotificationURL   string            `json:"notification_url,omitempty"`
-	DateOfExpiration  string            `json:"date_of_expiration,omitempty"`
-	Payer             map[string]string `json:"payer"`
-}
-
-type PixPayment struct {
-	ID                 int64  `json:"id"`
-	Status             string `json:"status"`
-	PointOfInteraction struct {
-		TransactionData struct {
-			QRCode       string `json:"qr_code"`
-			QRCodeBase64 string `json:"qr_code_base64"`
-			TicketURL    string `json:"ticket_url"`
-		} `json:"transaction_data"`
-	} `json:"point_of_interaction"`
-}
-
-func (c *Client) CreatePixPayment(ctx context.Context, idem string, r PixPaymentRequest) (*PixPayment, error) {
-	var out PixPayment
-	r.PaymentMethodID = "pix"
-	return &out, c.do(ctx, http.MethodPost, "/v1/payments", idem, r, &out)
-}
-
 func pathEscape(s string) string {
 	// IDs do MP são alfanuméricos; rejeita qualquer coisa fora disso.
 	for _, r := range s {
