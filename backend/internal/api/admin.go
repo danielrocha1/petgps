@@ -671,7 +671,7 @@ func (s *Server) adminGetSettings(c *fiber.Ctx) error {
 	}
 	return c.JSON(fiber.Map{"items": items, "integrations": fiber.Map{
 		"mercadopago": s.MP.Configured(), "email_smtp": s.Cfg.SMTPHost != "",
-		"whatsapp": s.Cfg.WhatsAppToken != "" && s.Cfg.WhatsAppPhoneNumberID != "", "storage": s.Cfg.StorageDriver,
+		"whatsapp": s.whatsAppConfigured(), "storage": s.Cfg.StorageDriver,
 	}})
 }
 

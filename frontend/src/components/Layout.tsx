@@ -5,16 +5,20 @@ import { api } from "../lib/api";
 import { homeFor, useAuth, type Me } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { ago, label } from "../lib/format";
-import { Avatar, Breadcrumb, Drawer, ErrorBoundary, IconButton, Kbd, LoadingState, Logo, Menu, Tooltip, cx } from "../ds";
+import { Avatar, Breadcrumb, Drawer, ErrorBoundary, ErrorState, IconButton, Kbd, LoadingState, Logo, Menu, Tooltip, cx } from "../ds";
 
 export type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; perm?: string; end?: boolean; paid?: boolean };
 export type NavGroup = { title?: string; items: NavItem[] };
-export type Alert = { id: string; title: string; description?: string; to?: string; tone: "danger" | "warning" | "info"; when?: string };
+export type Alert = { id: string; title: string; description?: string; to?: string; tone: "danger" | "warning" | "info"; when?: string; unread?: boolean };
+/** Fonte do sino: carrega os alertas e, se souber, marca como vistos no servidor (senão fica neste aparelho). */
+export type AlertSource = { load: () => Promise<Alert[]>; markSeen?: () => Promise<unknown> };
 
 export function RequireRole({ roles }: { roles: Me["role"][] }) {
-  const { me, loading } = useAuth();
+  const { me, loading, error, refresh } = useAuth();
   const loc = useLocation();
   if (loading) return <div className="mx-auto max-w-6xl p-8"><LoadingState variant="page" /></div>;
+  // servidor fora do ar não é "deslogado": mostra o erro e deixa tentar de novo, sem mandar para o login
+  if (!me && error) return <div className="mx-auto max-w-6xl p-8"><ErrorState message={error} onRetry={refresh} /></div>;
   if (!me) return <Navigate to={`/entrar?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (!roles.includes(me.role)) return <Navigate to={homeFor(me)} replace />;
   return <Outlet />;
@@ -26,7 +30,7 @@ type ShellProps = {
   groups: NavGroup[];
   bottomNav?: NavItem[];
   search?: { placeholder: string; go: (q: string) => string };
-  loadAlerts?: () => Promise<Alert[]>;
+  loadAlerts?: (() => Promise<Alert[]>) | AlertSource;
   profilePath: string;
   width?: "wide" | "narrow";
 };
@@ -150,7 +154,7 @@ function Header({ crumbs, search, loadAlerts, profilePath, onMenu, theme, toggle
           <span className="absolute right-2.5 top-1/2 -translate-y-1/2"><Kbd>/</Kbd></span>
         </form>
       )}
-      {loadAlerts && <Notifications load={loadAlerts} />}
+      {loadAlerts && <Notifications source={typeof loadAlerts === "function" ? { load: loadAlerts } : loadAlerts} />}
       <Menu label="Conta" items={[
         { label: "Meu perfil e segurança", icon: <UserRound />, onSelect: () => nav(profilePath) },
         { label: theme === "light" ? "Tema escuro" : "Tema claro", icon: theme === "light" ? <Moon /> : <Sun />, onSelect: toggle },
@@ -169,11 +173,21 @@ function Header({ crumbs, search, loadAlerts, profilePath, onMenu, theme, toggle
   );
 }
 
-function Notifications({ load }: { load: () => Promise<Alert[]> }) {
+const SEEN_KEY = "petgps.alerts.seen";
+const seenLocal = (): string[] => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"); } catch { return []; } };
+
+function Notifications({ source }: { source: AlertSource }) {
+  const { load, markSeen } = source;
   const [items, setItems] = useState<Alert[] | null>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { load().then(setItems).catch(() => setItems([])); }, [load]);
+  useEffect(() => {
+    let alive = true;
+    const run = () => load().then((r) => alive && setItems(r)).catch(() => alive && setItems((cur) => cur ?? []));
+    run();
+    const t = setInterval(run, 60_000); // alertas novos aparecem sem recarregar a página
+    return () => { alive = false; clearInterval(t); };
+  }, [load]);
   useEffect(() => {
     if (!open) return;
     const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
@@ -182,10 +196,25 @@ function Notifications({ load }: { load: () => Promise<Alert[]> }) {
     document.addEventListener("keydown", k);
     return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); };
   }, [open]);
-  const urgent = (items ?? []).filter((i) => i.tone !== "info").length;
+  // Não lido: o servidor diz (unread) ou, sem isso, o alerta ainda não foi visto neste aparelho.
+  const local = seenLocal();
+  const isNew = (a: Alert) => (a.unread ?? !local.includes(a.id)) && (a.unread !== undefined || a.tone !== "info");
+  const urgent = (items ?? []).filter(isNew).length;
+  const [fresh, setFresh] = useState<Set<string>>(new Set()); // destacados enquanto a lista está aberta
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (!next || !items) return;
+    setFresh(new Set(items.filter(isNew).map((a) => a.id)));
+    if (urgent > 0) {
+      if (markSeen) markSeen().catch(() => {});
+      localStorage.setItem(SEEN_KEY, JSON.stringify(items.map((a) => a.id).slice(0, 50)));
+      setItems(items.map((a) => (a.unread === undefined ? a : { ...a, unread: false })));
+    }
+  };
   return (
     <div ref={ref} className="relative">
-      <IconButton label={`Notificações${urgent ? ` (${urgent} pendentes)` : ""}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <IconButton label={`Notificações${urgent ? ` (${urgent} novas)` : ""}`} onClick={toggle} aria-expanded={open}>
         <Bell className="h-5 w-5" />
         {urgent > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-bg" aria-hidden />}
       </IconButton>
@@ -198,10 +227,10 @@ function Notifications({ load }: { load: () => Promise<Alert[]> }) {
             <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto">
               {items.map((a) => {
                 const body = (
-                  <div className="flex gap-3 px-4 py-3 hover:bg-surface-2">
+                  <div className={cx("flex gap-3 px-4 py-3 hover:bg-surface-2", fresh.has(a.id) && "bg-surface-2/60")}>
                     <span className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", a.tone === "danger" ? "bg-danger" : a.tone === "warning" ? "bg-warning" : "bg-info")} aria-hidden />
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-fg">{a.title}</p>
+                      <p className={cx("text-sm text-fg", fresh.has(a.id) ? "font-semibold" : "font-medium")}>{a.title}</p>
                       {a.description && <p className="mt-0.5 text-[12.5px] text-fg-3">{a.description}</p>}
                       {a.when && <p className="mt-0.5 text-[11.5px] text-fg-3">{ago(a.when)}</p>}
                     </div>
@@ -218,10 +247,18 @@ function Notifications({ load }: { load: () => Promise<Alert[]> }) {
 }
 
 // Fontes de notificações por área
-export const myNotifications = async (): Promise<Alert[]> => {
-  const r = await api.get<{ items: { id: string; template: string; status: string; created_at: string }[] }>("/me/notifications?limit=8");
-  return r.items.map((n) => ({ id: n.id, title: label("template", n.template), tone: n.template === "location_shared" || n.template === "payment_rejected" ? "warning" : "info", when: n.created_at,
-    to: n.template === "location_shared" ? "/app/mapa" : n.template === "health_reminder" ? "/app/animais" : n.template.startsWith("subscription") || n.template === "payment_rejected" ? "/app/assinatura" : undefined }));
+export const myNotifications: AlertSource = {
+  load: async () => {
+    const r = await api.get<{ items: { id: string; template: string; status: string; created_at: string }[]; seen_at?: string | null }>("/me/notifications?limit=20");
+    const seen = r.seen_at ? Date.parse(r.seen_at) : 0;
+    // o mesmo aviso sai por e-mail e push: no sino aparece uma vez só
+    const once = new Set<string>();
+    return r.items.filter((n) => { const k = n.template + "|" + n.created_at.slice(0, 16); if (once.has(k)) return false; once.add(k); return true; }).slice(0, 8)
+      .map((n) => ({ id: n.id, title: label("template", n.template), tone: n.template === "location_shared" || n.template === "payment_rejected" ? "warning" : "info", when: n.created_at,
+        unread: Date.parse(n.created_at) > seen,
+        to: n.template === "location_shared" ? "/app/mapa" : n.template === "health_reminder" ? "/app/animais" : n.template.startsWith("subscription") || n.template === "payment_rejected" ? "/app/assinatura" : undefined }));
+  },
+  markSeen: () => api.post("/me/notifications/seen"),
 };
 
 export function PageSection({ children }: { children: ReactNode }) {

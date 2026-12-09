@@ -76,7 +76,14 @@ func (s *Server) getNotifPrefs(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	items[0]["whatsapp_available"] = s.whatsAppConfigured()
 	return c.JSON(items[0])
+}
+
+// whatsAppConfigured indica se há número do WhatsApp Business configurado;
+// sem ele a opção some das preferências e nada é enfileirado nesse canal.
+func (s *Server) whatsAppConfigured() bool {
+	return s.Cfg.WhatsAppToken != "" && s.Cfg.WhatsAppPhoneNumberID != ""
 }
 
 func (s *Server) putNotifPrefs(c *fiber.Ctx) error {
@@ -140,7 +147,19 @@ func (s *Server) myNotifications(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(fiber.Map{"items": items})
+	var seen *time.Time
+	if err := s.DB.QueryRow(c.UserContext(), `SELECT notifications_seen_at FROM users WHERE id=$1`, mustPrincipal(c).UserID).Scan(&seen); err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"items": items, "seen_at": seen})
+}
+
+// markNotificationsSeen: o usuário abriu o sino; o que chegou até agora deixa de contar como novo.
+func (s *Server) markNotificationsSeen(c *fiber.Ctx) error {
+	if _, err := s.DB.Exec(c.UserContext(), `UPDATE users SET notifications_seen_at=now() WHERE id=$1`, mustPrincipal(c).UserID); err != nil {
+		return err
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 // ---------------------------------------------------------------- LGPD: portabilidade e exclusão

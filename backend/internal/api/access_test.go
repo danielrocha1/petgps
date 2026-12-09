@@ -53,8 +53,14 @@ func TestPetLimitAndSubscriptionGate(t *testing.T) {
 	if cust.do("GET", "/api/me/", nil).JSON["full_access"] != true {
 		t.Fatal("full_access com assinatura")
 	}
-	if cust.do("GET", "/api/me/notifications", nil).JSON["locked"] != nil {
-		t.Fatal("histórico deveria estar liberado")
+	hist := cust.do("GET", "/api/me/notifications", nil)
+	if hist.JSON["locked"] != nil || hist.JSON["seen_at"] != nil {
+		t.Fatalf("histórico deveria estar liberado e nada visto ainda: %s", hist.Body)
+	}
+	// abrir o sino marca tudo como visto (vale para todos os aparelhos)
+	expect(t, cust.do("POST", "/api/me/notifications/seen", nil), 204)
+	if cust.do("GET", "/api/me/notifications", nil).JSON["seen_at"] == nil {
+		t.Fatal("seen_at deveria vir preenchido depois de abrir o sino")
 	}
 	expect(t, cust.do("POST", "/api/customer/pets", map[string]any{"name": "Sexto", "species": "DOG", "sex": "MALE"}), 422)
 }

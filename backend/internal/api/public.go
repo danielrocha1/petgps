@@ -433,7 +433,7 @@ func (s *Server) enqueueLocationAlerts(ctx context.Context, tx pgx.Tx, scan *sca
 	if err := s.enqueuePush(ctx, tx, scan.OwnerID, "location_shared", pushPayload, "loc:"+locID, time.Time{}); err != nil {
 		return err
 	}
-	if waEnabled && waPhone != nil {
+	if waEnabled && waPhone != nil && s.whatsAppConfigured() {
 		if _, err := notify.Enqueue(ctx, tx, notify.Notification{UserID: &scan.OwnerID, Channel: notify.WhatsApp, Template: "location_shared",
 			Recipient: *waPhone, Payload: payload, DedupeKey: "loc:" + locID + ":wa"}); err != nil {
 			return err

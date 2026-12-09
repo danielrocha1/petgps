@@ -138,11 +138,22 @@ export type MenuItem = { label: string; icon?: ReactNode; onSelect: () => void; 
 
 export function Menu({ trigger, items, align = "end", label }: { trigger: (p: { onClick: () => void; "aria-expanded": boolean; "aria-haspopup": "menu" }) => ReactNode; items: MenuItem[]; align?: "start" | "end"; label?: string }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  // A lista vai para o <body> (portal): assim nenhum card ou camada da página fica por cima dela.
+  const place = useCallback(() => {
+    const r = wrap.current?.getBoundingClientRect();
+    if (!r) return;
+    setPos(align === "end" ? { top: r.bottom + 6, right: window.innerWidth - r.right } : { top: r.bottom + 6, left: r.left });
+  }, [align]);
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    place();
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!wrap.current?.contains(t) && !list.current?.contains(t)) setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => {
       const els = Array.from(list.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not([disabled])") ?? []);
       const i = els.indexOf(document.activeElement as HTMLElement);
@@ -152,14 +163,22 @@ export function Menu({ trigger, items, align = "end", label }: { trigger: (p: { 
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     setTimeout(() => list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus(), 10);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, place]);
   return (
     <div ref={wrap} className="relative inline-flex">
       {trigger({ onClick: () => setOpen((o) => !o), "aria-expanded": open, "aria-haspopup": "menu" })}
-      {open && (
-        <div ref={list} role="menu" aria-label={label} className={cx("absolute top-full z-[900] mt-1.5 min-w-[200px] rounded-xl border border-line bg-elevated p-1 shadow-lg animate-rise", align === "end" ? "right-0" : "left-0")}>
+      {open && pos && createPortal(
+        <div ref={list} role="menu" aria-label={label} style={{ position: "fixed", top: pos.top, left: pos.left, right: pos.right }}
+          className="z-[900] min-w-[200px] max-w-[calc(100vw-1rem)] rounded-xl border border-line bg-elevated p-1 shadow-lg animate-rise">
           {items.map((it, i) =>
             it === "separator" ? <div key={i} role="separator" className="my-1 h-px bg-line" /> : (
               <button key={i} role="menuitem" disabled={it.disabled} onClick={() => { setOpen(false); it.onSelect(); }}
@@ -170,7 +189,8 @@ export function Menu({ trigger, items, align = "end", label }: { trigger: (p: { 
               </button>
             )
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

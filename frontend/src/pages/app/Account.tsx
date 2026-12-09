@@ -338,7 +338,8 @@ function PushCard() {
 
 export function NotificationsPage() {
   const toast = useToast();
-  const prefs = useFetch<{ email_enabled: boolean; whatsapp_enabled: boolean; whatsapp_phone: string | null; notify_scan_without_location: boolean }>("/me/notification-preferences");
+  const prefs = useFetch<{ email_enabled: boolean; whatsapp_enabled: boolean; whatsapp_phone: string | null; notify_scan_without_location: boolean; whatsapp_available?: boolean }>("/me/notification-preferences");
+  const waAvailable = !!prefs.data?.whatsapp_available;
   const hist = useFetch<{ locked?: boolean; items: { id: string; channel: string; template: string; status: string; created_at: string; sent_at: string | null }[] }>("/me/notifications");
   const f = useForm({ whatsapp_enabled: false, whatsapp_phone: "", whatsapp_opt_in: false, notify_scan_without_location: true });
   useEffect(() => {
@@ -357,7 +358,7 @@ export function NotificationsPage() {
               <div className="flex items-start gap-3 rounded-xl bg-surface-2 p-3.5"><Mail className="mt-0.5 h-5 w-5 shrink-0 text-fg-3" /><span className="text-sm"><b className="text-fg">E-mail — sempre ativo</b><span className="block text-[12.5px] text-fg-3">Alertas de localização e de segurança da conta chegam sempre por e-mail.</span></span></div>
               <Switch checked={f.values.notify_scan_without_location} onChange={(v) => f.set("notify_scan_without_location", v)} label="Avisar leituras sem localização" description="Quando alguém abre a página da tag mas não compartilha onde está." />
               <PushCard />
-              <div className="space-y-4 rounded-xl border border-line p-4">
+              {waAvailable && <div className="space-y-4 rounded-xl border border-line p-4">
                 <Switch checked={f.values.whatsapp_enabled} onChange={(v) => f.set("whatsapp_enabled", v)} label={<span className="inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" />Alertas por WhatsApp</span>} description="Receba a localização também no WhatsApp." />
                 {f.values.whatsapp_enabled && (
                   <div className="space-y-3 animate-fade-in">
@@ -366,7 +367,7 @@ export function NotificationsPage() {
                       label="Autorizo receber alertas da PETGPS pelo WhatsApp" description="Você pode cancelar a qualquer momento desativando esta opção." />
                   </div>
                 )}
-              </div>
+              </div>}
               <Button loading={f.busy} onClick={save}>Salvar preferências</Button>
             </div>
           )}
@@ -375,7 +376,7 @@ export function NotificationsPage() {
           <div className="p-5 pb-2 sm:p-6 sm:pb-2"><CardHeader className="mb-0" title="Histórico" description="Últimos avisos enviados" /></div>
           {!hist.data ? <div className="p-6"><LoadingState rows={3} /></div> : hist.data.locked ? (
             <EmptyState compact icon={<Lock className="h-5 w-5" />} title="Histórico disponível com a assinatura" action={<Link to="/app/assinatura"><Button size="sm" variant="outline">Ver planos</Button></Link>}>
-              Os alertas continuam chegando por e-mail e WhatsApp.
+              Os alertas continuam chegando por {waAvailable ? "e-mail e WhatsApp" : "e-mail e push"}.
             </EmptyState>
           ) : hist.data.items.length === 0 ? <EmptyState compact title="Nenhuma notificação ainda" /> : (
             <ul className="divide-y divide-line">

@@ -15,21 +15,34 @@ export type Me = {
   full_access: boolean;
 };
 
-type Ctx = { me: Me | null; loading: boolean; refresh: () => Promise<void>; logout: () => Promise<void>; setMe: (m: Me | null) => void };
+type Ctx = { me: Me | null; loading: boolean; error: string | null; refresh: () => Promise<void>; logout: () => Promise<void>; setMe: (m: Me | null) => void };
 const AuthCtx = createContext<Ctx>(null!);
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  // Só um 401 significa "não logado". Falha de rede ou servidor acordando/atualizando (502/503/504)
+  // não pode derrubar a sessão: tenta de novo por ~1 minuto antes de mostrar erro.
   const refresh = useCallback(async () => {
-    try {
-      setMe(await api.get<Me>("/me/"));
-    } catch (e) {
-      if (!(e instanceof ApiError) || e.status !== 401) console.error(e);
-      setMe(null);
-    } finally {
-      setLoading(false);
+    setError(null);
+    for (let i = 0; ; i++) {
+      try {
+        setMe(await api.get<Me>("/me/"));
+        break;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) { setMe(null); break; }
+        if (i >= 7) {
+          console.error(e);
+          setError(e instanceof Error ? e.message : "Não foi possível falar com o servidor.");
+          break;
+        }
+        await wait(Math.min(1000 * 2 ** i, 15000));
+      }
     }
+    setLoading(false);
   }, []);
   const logout = useCallback(async () => {
     await api.post("/auth/logout");
@@ -38,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
-  return <AuthCtx.Provider value={{ me, loading, refresh, logout, setMe }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ me, loading, error, refresh, logout, setMe }}>{children}</AuthCtx.Provider>;
 }
 
 export const useAuth = () => useContext(AuthCtx);

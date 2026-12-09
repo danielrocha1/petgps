@@ -138,6 +138,7 @@ func (s *Server) routes() {
 	me.Get("/notification-preferences", s.getNotifPrefs)
 	me.Put("/notification-preferences", s.putNotifPrefs)
 	me.Get("/notifications", s.myNotifications)
+	me.Post("/notifications/seen", s.markNotificationsSeen)
 	me.Get("/push", s.pushStatus)
 	me.Post("/push/subscriptions", s.limit(20, time.Minute, "pushsub"), s.subscribePush)
 	me.Delete("/push/subscriptions", s.unsubscribePush)
