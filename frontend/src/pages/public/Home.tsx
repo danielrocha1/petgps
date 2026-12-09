@@ -97,7 +97,7 @@ export default function Home() {
         <div className="mx-auto max-w-6xl px-5">
           <p className="text-center type-label text-fg-3">Planos</p>
           <h2 className="mt-2 text-center type-h1 text-fg">Proteção contínua, preço justo</h2>
-          {plans.data?.items[0] && <p className="mt-3 text-center text-fg-3">Adesão única de {brl(plans.data.items[0].setup_fee_cents)} — tag NFC + QR Code e ativação.</p>}
+          {plans.data?.items[0] && <p className="mt-3 text-center text-fg-3">Adesão única de {brl(plans.data.items[0].setup_fee_cents)} — tag NFC + QR Code e ativação, paga na entrega da tag.</p>}
           <div className="mt-12 grid gap-5 md:grid-cols-3">
             {plans.data?.items.map((p) => {
               const featured = p.commitment_months > 0;

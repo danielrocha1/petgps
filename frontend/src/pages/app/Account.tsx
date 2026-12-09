@@ -69,7 +69,6 @@ export function SubscriptionPage() {
     try { await fn(); } catch (e) { toast.error("Não foi possível concluir", (e as Error).message); } finally { setBusy(null); }
   };
   const subscribe = (planId: string) => run(planId, async () => { window.location.href = (await api.post<{ init_point: string }>("/customer/subscription", { plan_id: planId, coupon_code: coupon.trim(), referral_code: friend.trim() })).init_point; });
-  const payFee = () => run("fee", async () => { window.location.href = (await api.post<{ init_point: string }>("/customer/subscription/setup-fee")).init_point; });
   const change = async (what: "cancel" | "pause" | "reactivate") => {
     const s = sub.data?.subscription;
     if (what === "cancel" && !(await confirm({
@@ -108,7 +107,7 @@ export function SubscriptionPage() {
           {s.status === "PENDING" && (
             <div className="mt-5 rounded-xl border border-warning/25 bg-warning-soft p-4">
               <p className="flex items-center gap-2 font-semibold text-fg"><Clock className="h-4 w-4 text-warning" /> Pagamento pendente</p>
-              <p className="mt-1 text-sm text-fg-2">A assinatura só fica ativa quando o Mercado Pago confirmar o pagamento. Se você já pagou, verifique o status.</p>
+              <p className="mt-1 text-sm text-fg-2">A assinatura só fica ativa quando o Mercado Pago confirmar o pagamento. Se você já pagou, verifique o status. Se ainda não pagou, pode também escolher um plano abaixo para começar de novo, com os preços atuais.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {s.init_point && <a href={s.init_point}><Button variant="secondary" icon={<CreditCard className="h-4 w-4" />}>Concluir pagamento no Mercado Pago</Button></a>}
                 <Button variant="outline" icon={<RefreshCw className="h-4 w-4" />} loading={checking} onClick={() => refresh()}>Verificar status</Button>
@@ -141,15 +140,8 @@ export function SubscriptionPage() {
                 { term: "Renovação", value: s.commitment_months ? `Compromisso até ${s.commitment_ends_at ? d(s.commitment_ends_at) : "12 meses após a ativação"}; depois renova automaticamente` : "Automática, até você cancelar" },
                 { term: "Forma de pagamento", value: "Cartão via Mercado Pago" },
                 { term: "Animais cobertos", value: `até ${s.max_pets}` },
-                { term: "Adesão", value: s.setup_fee_cents ? (s.setup_fee_paid_at ? `Paga em ${d(s.setup_fee_paid_at)}` : `${brl(s.setup_fee_cents)} pendente`) : "Não se aplica" },
+                { term: "Adesão", value: s.setup_fee_cents ? (s.setup_fee_paid_at ? `Paga em ${d(s.setup_fee_paid_at)}` : `${brl(s.setup_fee_cents)}, paga na entrega da tag`) : "Não se aplica" },
               ]} />
-            </div>
-          )}
-
-          {s.setup_fee_cents > 0 && !s.setup_fee_paid_at && s.status !== "CANCELLED" && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-2 p-4">
-              <span><span className="block font-semibold text-fg">Taxa de adesão · {brl(s.setup_fee_cents)}</span><span className="text-[13px] text-fg-3">Pagamento único da tag física e da ativação. Sem parcelamento.</span></span>
-              <Button loading={busy === "fee"} disabled={!sub.data.billing_enabled} onClick={payFee}>Pagar adesão</Button>
             </div>
           )}
 
@@ -164,7 +156,7 @@ export function SubscriptionPage() {
         </Card>
       )}
 
-      {!live && s?.status !== "PENDING" && (
+      {!live && (
         <section aria-labelledby="planos">
           <h2 id="planos" className="type-h2 text-fg">Escolha seu plano</h2>
           <p className="mt-1 text-[14px] text-fg-3">Todos incluem página de identificação, alertas por e-mail com localização, histórico de leituras e mapa.</p>
@@ -211,7 +203,7 @@ export function SubscriptionPage() {
           <Card className="mt-4 bg-surface-2">
             <h3 className="type-h4 text-fg">Condições importantes</h3>
             <ul className="mt-2 grid gap-x-8 gap-y-1.5 text-[13px] text-fg-2 md:grid-cols-2">
-              <li>• Adesão de {brl(plans.data.items[0]?.setup_fee_cents ?? 0)} cobrada uma única vez (tag física + ativação).</li>
+              <li>• Adesão de {brl(plans.data.items[0]?.setup_fee_cents ?? 0)} paga uma única vez, direto na entrega da tag (tag física + ativação).</li>
               <li>• Cobrança recorrente no cartão de crédito, pelo Mercado Pago. Não armazenamos dados do cartão.</li>
               <li>• Parcelamento não está disponível.</li>
               <li>• Renovação automática; cancele quando quiser pelo painel. Planos com compromisso seguem as regras dos Termos de Uso.</li>

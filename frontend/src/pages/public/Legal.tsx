@@ -54,7 +54,7 @@ export function Terms() {
       <p>Você é responsável pela veracidade dos dados e pela guarda do PIN de ativação. Bloqueie imediatamente uma tag extraviada pelo painel.</p>
       <h2>3. Planos, adesão e cobrança</h2>
       <ul>
-        <li>A adesão é paga uma única vez e cobre a tag física e a ativação.</li>
+        <li>A adesão é paga uma única vez, diretamente na entrega da tag, e cobre a tag física e a ativação.</li>
         <li>As assinaturas são recorrentes, cobradas pelo Mercado Pago na periodicidade do plano escolhido.</li>
         <li>Planos com compromisso (ex.: anual) têm cobrança mensal durante o período contratado. [REVISÃO JURÍDICA: regras de cancelamento antecipado, multa, direito de arrependimento (CDC art. 49) e reajuste.]</li>
         <li>Parcelamento não é oferecido no momento.</li>

@@ -640,9 +640,9 @@ func TestSubscriptionLifecycle(t *testing.T) {
 		t.Fatal("aviso de pagamento recusado")
 	}
 
-	// taxa de adesão via Checkout Pro
-	r = c.do("POST", "/api/customer/subscription/setup-fee", nil)
-	expect(t, r, 200)
+	// a adesão é paga na entrega da tag: não há mais checkout online para ela
+	expect(t, c.do("POST", "/api/customer/subscription/setup-fee", nil), 404)
+	// pagamentos de adesão antigos (external_reference "setup:") continuam sendo processados pelo webhook
 	e.mp.set(func() {
 		e.mp.payments["777"] = &mercadopago.Payment{ID: 777, Status: "approved", TransactionAmount: 50, ExternalReference: "setup:" + subID, DateApproved: time.Now().Format(time.RFC3339)}
 	})
@@ -653,7 +653,6 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM partner_commissions WHERE partner_id=$1 AND amount_cents=1500`, partnerID); n != 1 {
 		t.Fatal("comissão de adesão (30% de R$ 50)")
 	}
-	expect(t, c.do("POST", "/api/customer/subscription/setup-fee", nil), 409)
 
 	// estorno cancela comissão
 	e.mp.set(func() { e.mp.payments["777"].Status = "refunded" })

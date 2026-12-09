@@ -356,50 +356,6 @@ func (s *Server) subscribe(c *fiber.Ctx) error {
 	return c.Status(201).JSON(out)
 }
 
-// paySetupFee cria um Checkout Pro (pagamento único) para a taxa de adesão. Sem parcelamento.
-func (s *Server) paySetupFee(c *fiber.Ctx) error {
-	p := mustPrincipal(c)
-	if !s.MP.Configured() {
-		return errBillingUnavailable
-	}
-	ctx := c.UserContext()
-	var subID string
-	var fee int
-	var paidAt *time.Time
-	err := s.DB.QueryRow(ctx, `SELECT id, setup_fee_cents, setup_fee_paid_at FROM subscriptions WHERE user_id=$1 AND status IN ('PENDING','AUTHORIZED','PAUSED')
-		ORDER BY created_at DESC LIMIT 1`, p.UserID).Scan(&subID, &fee, &paidAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return apiErr(409, "no_subscription", "escolha um plano antes de pagar a adesão")
-	}
-	if err != nil {
-		return err
-	}
-	if fee == 0 || paidAt != nil {
-		return apiErr(409, "already_paid", "taxa de adesão já paga ou não aplicável")
-	}
-	pref, err := s.MP.CreatePreference(ctx, "petgps-setup-"+subID, mercadopago.PreferenceRequest{
-		Items:             []mercadopago.PreferenceItem{{ID: "adesao", Title: "PETGPS - Adesão (tag NFC + QR Code e ativação)", Quantity: 1, UnitPrice: float64(fee) / 100, CurrencyID: "BRL"}},
-		ExternalReference: "setup:" + subID,
-		NotificationURL:   s.Cfg.APIBaseURL + "/api/webhooks/mercadopago?source_news=webhooks",
-		BackURLs: map[string]string{
-			"success": s.Cfg.PublicBaseURL + "/app/assinatura?retorno=1",
-			"pending": s.Cfg.PublicBaseURL + "/app/assinatura?retorno=1",
-			"failure": s.Cfg.PublicBaseURL + "/app/assinatura?retorno=1",
-		},
-		AutoReturn:     "approved",
-		Payer:          map[string]string{"email": p.Email},
-		PaymentMethods: map[string]any{"installments": 1},
-	})
-	if err != nil {
-		s.Log.Error("mercado pago: preferência de adesão", "sub", subID, "err", err)
-		return apiErr(502, "mp_error", "não foi possível iniciar o pagamento da adesão")
-	}
-	if _, err := s.DB.Exec(ctx, `UPDATE subscriptions SET setup_fee_init_point=$2, updated_at=now() WHERE id=$1`, subID, pref.InitPoint); err != nil {
-		return err
-	}
-	return c.JSON(fiber.Map{"init_point": pref.InitPoint})
-}
-
 func (s *Server) changeMySubscription(c *fiber.Ctx, from []string, mpStatus, action string) error {
 	p := mustPrincipal(c)
 	if !s.MP.Configured() {

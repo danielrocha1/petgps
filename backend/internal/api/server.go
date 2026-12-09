@@ -181,7 +181,6 @@ func (s *Server) routes() {
 	cu.Get("/locations", s.requireSubscription, s.listMyLocations)
 	cu.Get("/subscription", s.mySubscription)
 	cu.Post("/subscription", s.subscribe)
-	cu.Post("/subscription/setup-fee", s.paySetupFee)
 	cu.Post("/subscription/cancel", s.cancelMySubscription)
 	cu.Post("/subscription/pause", s.pauseMySubscription)
 	cu.Post("/subscription/reactivate", s.reactivateMySubscription)
