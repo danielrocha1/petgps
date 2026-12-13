@@ -14,8 +14,9 @@ type Config struct {
 	Env            string // development | test | production
 	HTTPAddr       string
 	DatabaseURL    string
-	PublicBaseURL  string // URL do frontend, ex.: https://petgps.com.br
-	APIBaseURL     string // URL pública da API (webhooks), ex.: https://petgps.com.br
+	PublicBaseURL  string        // URL do frontend, ex.: https://petgps.com.br
+	APIBaseURL     string        // URL pública da API (webhooks), ex.: https://petgps.com.br
+	KeepAlive      time.Duration // KEEPALIVE_INTERVAL: a API se chama pela URL pública para o Render grátis não desligá-la; 0 desliga
 	AllowedOrigins []string
 	SecretKey      []byte // HMAC (tokens de leitura, hash de IP). >= 32 bytes
 	SessionTTL     time.Duration
@@ -63,36 +64,37 @@ func (c *Config) IsProd() bool { return c.Env == "production" }
 
 func Load() (*Config, error) {
 	c := &Config{
-		Env:                  env("APP_ENV", "development"),
-		HTTPAddr:             env("HTTP_ADDR", ":8080"),
-		DatabaseURL:          env("DATABASE_URL", ""),
-		PublicBaseURL:        strings.TrimRight(env("PUBLIC_BASE_URL", "http://localhost:5173"), "/"),
-		APIBaseURL:           strings.TrimRight(env("API_BASE_URL", "http://localhost:8080"), "/"),
-		SessionTTL:           envDuration("SESSION_TTL", 30*24*time.Hour),
-		TrustProxy:           envBool("TRUST_PROXY", false),
-		PublicSignup:         envBool("PUBLIC_SIGNUP", false),
-		SMTPHost:             env("SMTP_HOST", ""),
-		SMTPPort:             envInt("SMTP_PORT", 587),
-		SMTPUser:             env("SMTP_USER", ""),
-		SMTPPassword:         env("SMTP_PASSWORD", ""),
-		MailFrom:             env("MAIL_FROM", "PETGPS <nao-responda@petgps.com.br>"),
-		WhatsAppToken:        env("WHATSAPP_TOKEN", ""),
+		Env:                   env("APP_ENV", "development"),
+		HTTPAddr:              env("HTTP_ADDR", ":8080"),
+		DatabaseURL:           env("DATABASE_URL", ""),
+		PublicBaseURL:         strings.TrimRight(env("PUBLIC_BASE_URL", "http://localhost:5173"), "/"),
+		APIBaseURL:            strings.TrimRight(env("API_BASE_URL", "http://localhost:8080"), "/"),
+		SessionTTL:            envDuration("SESSION_TTL", 30*24*time.Hour),
+		KeepAlive:             envDuration("KEEPALIVE_INTERVAL", 14*time.Minute),
+		TrustProxy:            envBool("TRUST_PROXY", false),
+		PublicSignup:          envBool("PUBLIC_SIGNUP", false),
+		SMTPHost:              env("SMTP_HOST", ""),
+		SMTPPort:              envInt("SMTP_PORT", 587),
+		SMTPUser:              env("SMTP_USER", ""),
+		SMTPPassword:          env("SMTP_PASSWORD", ""),
+		MailFrom:              env("MAIL_FROM", "PETGPS <nao-responda@petgps.com.br>"),
+		WhatsAppToken:         env("WHATSAPP_TOKEN", ""),
 		WhatsAppPhoneNumberID: env("WHATSAPP_PHONE_NUMBER_ID", ""),
-		WhatsAppTemplateLang: env("WHATSAPP_TEMPLATE_LANG", "pt_BR"),
-		VAPIDPublicKey:       env("VAPID_PUBLIC_KEY", ""),
-		VAPIDPrivateKey:      env("VAPID_PRIVATE_KEY", ""),
-		VAPIDSubscriber:      env("VAPID_SUBSCRIBER", "nao-responda@petgps.com.br"),
-		MPAccessToken:        env("MP_ACCESS_TOKEN", ""),
-		MPWebhookSecret:      env("MP_WEBHOOK_SECRET", ""),
-		MPBaseURL:            strings.TrimRight(env("MP_BASE_URL", "https://api.mercadopago.com"), "/"),
-		StorageDriver:        env("STORAGE_DRIVER", "local"),
-		StorageLocalDir:      env("STORAGE_LOCAL_DIR", "./data/uploads"),
-		S3Endpoint:           env("S3_ENDPOINT", ""),
-		S3Bucket:             env("S3_BUCKET", ""),
-		S3AccessKey:          env("S3_ACCESS_KEY", ""),
-		S3SecretKey:          env("S3_SECRET_KEY", ""),
-		S3PublicBaseURL:      strings.TrimRight(env("S3_PUBLIC_BASE_URL", ""), "/"),
-		WorkerEnabled:        envBool("WORKER_ENABLED", true),
+		WhatsAppTemplateLang:  env("WHATSAPP_TEMPLATE_LANG", "pt_BR"),
+		VAPIDPublicKey:        env("VAPID_PUBLIC_KEY", ""),
+		VAPIDPrivateKey:       env("VAPID_PRIVATE_KEY", ""),
+		VAPIDSubscriber:       env("VAPID_SUBSCRIBER", "nao-responda@petgps.com.br"),
+		MPAccessToken:         env("MP_ACCESS_TOKEN", ""),
+		MPWebhookSecret:       env("MP_WEBHOOK_SECRET", ""),
+		MPBaseURL:             strings.TrimRight(env("MP_BASE_URL", "https://api.mercadopago.com"), "/"),
+		StorageDriver:         env("STORAGE_DRIVER", "local"),
+		StorageLocalDir:       env("STORAGE_LOCAL_DIR", "./data/uploads"),
+		S3Endpoint:            env("S3_ENDPOINT", ""),
+		S3Bucket:              env("S3_BUCKET", ""),
+		S3AccessKey:           env("S3_ACCESS_KEY", ""),
+		S3SecretKey:           env("S3_SECRET_KEY", ""),
+		S3PublicBaseURL:       strings.TrimRight(env("S3_PUBLIC_BASE_URL", ""), "/"),
+		WorkerEnabled:         envBool("WORKER_ENABLED", true),
 	}
 	c.CookieSecure = envBool("COOKIE_SECURE", c.IsProd())
 	for _, o := range strings.Split(env("ALLOWED_ORIGINS", c.PublicBaseURL), ",") {

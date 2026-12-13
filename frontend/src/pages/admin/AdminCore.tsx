@@ -135,6 +135,12 @@ export function AdminTags() {
                   {b.in_stock > 0 && b.in_stock < b.quantity && (
                     <a href={`/api/admin/batches/${b.id}/qrcodes.zip?so=estoque`} title="ZIP só com as tags ainda não ativadas (em estoque ou disponíveis no parceiro), para reimprimir sem repetir as vendidas" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><QrCode className="h-3.5 w-3.5" /> Só estoque ({b.in_stock})</a>
                   )}
+                  {b.in_stock > 0 && (
+                    <a href={`/api/admin/batches/${b.id}/qrcodes.zip?cores=metade`} title="ZIP com as folhas A3 redondas das tags disponíveis: metade rosa (fêmeas) e metade azul (machos), sem repetir código" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2">
+                      <span aria-hidden className="h-3 w-3 rounded-full border-2" style={{ borderColor: "#d6186f" }} />{Math.ceil(b.in_stock / 2)} rosa
+                      <span aria-hidden className="h-3 w-3 rounded-full border-2" style={{ borderColor: "#0243b8" }} />{Math.floor(b.in_stock / 2)} azul
+                    </a>
+                  )}
                   <a href={`/api/admin/batches/${b.id}/labels.csv`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] font-semibold text-fg hover:bg-surface-2"><Download className="h-3.5 w-3.5" /> Etiquetas</a>
                 </span>
               </li>

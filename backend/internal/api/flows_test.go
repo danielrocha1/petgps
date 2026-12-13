@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"image/png"
@@ -785,6 +786,54 @@ func TestAdminTagBatchAndExports(t *testing.T) {
 		if n != want {
 			t.Fatalf("zip %q: %d pngs, esperado %d", q, n, want)
 		}
+	}
+
+	// Metade rosa, metade azul: só as disponíveis, sem repetir código; com quantidade ímpar a que sobra é rosa
+	halves := func() (rosa, azul int) {
+		t.Helper()
+		r := adm.do("GET", "/api/admin/batches/"+batch+"/qrcodes.zip?cores=metade", nil)
+		expect(t, r, 200)
+		zr, err := zip.NewReader(bytes.NewReader(r.Body), int64(len(r.Body)))
+		if err != nil {
+			t.Fatalf("zip cores: %v", err)
+		}
+		names, seen := map[string]bool{}, map[string]bool{}
+		for _, f := range zr.File {
+			names[f.Name] = true
+			if f.Name != "etiquetas.csv" {
+				continue
+			}
+			rc, _ := f.Open()
+			rows, err := csv.NewReader(rc).ReadAll()
+			rc.Close()
+			if err != nil {
+				t.Fatalf("csv cores: %v", err)
+			}
+			for _, row := range rows[1:] {
+				if seen[row[1]] || row[0] == cols[0] {
+					t.Fatalf("tag repetida ou já ativada: %v", row[:4])
+				}
+				seen[row[1]] = true
+				if row[2] == "rosa" {
+					rosa++
+				} else {
+					azul++
+				}
+			}
+		}
+		if !names["qrcodes-a3-rosa.pdf"] || !names["qrcodes-a3-azul.pdf"] || names["qrcodes-a3.pdf"] {
+			t.Fatalf("zip cores: %v", names)
+		}
+		return
+	}
+	if r, a := halves(); r != 12 || a != 12 {
+		t.Fatalf("24 disponíveis: %d rosa, %d azul", r, a)
+	}
+	cols2 := strings.Split(lines[2], ",")
+	pet2 := e.createPet(cust, "Thor")
+	expect(t, cust.do("POST", "/api/customer/tags/activate", map[string]any{"code": cols2[1], "pin": cols2[4], "pet_id": pet2}), 201)
+	if r, a := halves(); r != 12 || a != 11 {
+		t.Fatalf("23 disponíveis: %d rosa, %d azul", r, a)
 	}
 
 	dash := adm.do("GET", "/api/admin/dashboard", nil)

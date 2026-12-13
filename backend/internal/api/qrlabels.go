@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"io"
 	"strings"
 	"sync"
 
@@ -95,6 +96,11 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 	// ?so=estoque: só as tags ainda não ativadas (em estoque central ou disponíveis no parceiro), para reimprimir
 	// sem repetir as que já foram vendidas, ativadas ou bloqueadas.
 	onlyStock := c.Query("so") == "estoque"
+	// ?cores=metade: folhas redondas coloridas, metade das tags disponíveis em rosa (fêmea) e metade em azul (macho).
+	half := c.Query("cores") == "metade"
+	if half {
+		onlyStock = true
+	}
 	rows, err := s.DB.Query(ctx, `SELECT serial, public_code, activation_pin_enc, status FROM nfc_tags
 		WHERE batch_id=$1 AND (NOT $2 OR status IN ('IN_STOCK','AVAILABLE')) ORDER BY serial`, id, onlyStock)
 	if err != nil {
@@ -121,14 +127,21 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 	if len(tags) == 0 && onlyStock {
 		return apiErr(404, "no_stock_tags", "este lote não tem tags em estoque")
 	}
-	s.audit(c, nil, "tags.qrcodes_exported", "batch", id, map[string]any{"count": len(tags), "only_stock": onlyStock})
+	s.audit(c, nil, "tags.qrcodes_exported", "batch", id, map[string]any{"count": len(tags), "only_stock": onlyStock, "half_colors": half})
 
 	name := "qrcodes-" + id[:8]
 	if onlyStock {
 		name += "-estoque"
 	}
+	if half {
+		name += "-rosa-azul"
+	}
 	c.Set("Content-Type", "application/zip")
 	c.Set("Content-Disposition", `attachment; filename="`+name+`.zip"`)
+	if half {
+		c.Context().SetBodyStreamWriter(func(bw *bufio.Writer) { s.writeHalfColorsZip(bw, label, tags) })
+		return nil
+	}
 	// Gera e envia aos poucos: um lote de 5.000 tags não precisa caber inteiro na memória.
 	c.Context().SetBodyStreamWriter(func(bw *bufio.Writer) {
 		zw := zip.NewWriter(bw)
@@ -152,7 +165,7 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 		for i, t := range tags {
 			sheet[i] = sheetTag{s.tagURL(t.code, "qr"), strings.ToUpper(security.FormatPublicCode(t.code)), t.serial}
 		}
-		// A3 (108 por folha) é o que a gráfica pede; A4 (48 por folha) serve para imprimir em casa.
+		// A3 (54 por folha) é o que a gráfica pede; A4 (48 por folha) serve para imprimir em casa.
 		for _, sh := range []struct {
 			name string
 			L    sheetLayout
@@ -186,4 +199,59 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 		}
 	})
 	return nil
+}
+
+// writeHalfColorsZip divide as tags ao meio, em ordem de série: a primeira metade sai na folha rosa e a segunda na
+// azul, então nenhum código aparece nas duas. Com quantidade ímpar, a que sobra vai para a rosa. A planilha diz a
+// cor de cada tag.
+func (s *Server) writeHalfColorsZip(w io.Writer, label string, tags []labelRow) {
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+	mid := (len(tags) + 1) / 2
+	groups := []struct {
+		color, sex string
+		tags       []labelRow
+	}{{"rosa", "fêmea", tags[:mid]}, {"azul", "macho", tags[mid:]}}
+
+	for _, g := range groups {
+		if len(g.tags) == 0 {
+			continue // lote com uma tag só: não há folha azul
+		}
+		sheet := make([]sheetTag, len(g.tags))
+		for i, t := range g.tags {
+			sheet[i] = sheetTag{url: s.tagURL(t.code, "qr")}
+		}
+		pdf, err := qrSheetPDF(sheet, "PETGPS · "+label+" · "+g.color, sheetA3Round(ringColors[g.color]))
+		if err != nil {
+			return
+		}
+		f, err := zw.CreateHeader(&zip.FileHeader{Name: "qrcodes-a3-" + g.color + ".pdf", Method: zip.Store})
+		if err != nil {
+			return
+		}
+		if _, err := f.Write(pdf); err != nil {
+			return
+		}
+	}
+
+	f, err := zw.Create("etiquetas.csv")
+	if err != nil {
+		return
+	}
+	cw := csv.NewWriter(f)
+	_ = cw.Write([]string{"serial", "codigo", "cor", "sexo", "url_nfc", "url_qr", "pin_ativacao", "status"})
+	for _, g := range groups {
+		for _, t := range g.tags {
+			_ = cw.Write([]string{t.serial, security.FormatPublicCode(t.code), g.color, g.sex, s.tagURL(t.code, "nfc"), s.tagURL(t.code, "qr"), t.pin, t.status})
+		}
+	}
+	cw.Flush()
+
+	if f, err = zw.Create("LEIA-ME.txt"); err != nil {
+		return
+	}
+	fmt.Fprintf(f, "Lote: %s\r\nTags disponíveis: %d (%d rosa, %d azul)\r\n\r\n"+
+		"qrcodes-a3-rosa.pdf (fêmeas) e qrcodes-a3-azul.pdf (machos): arquivos para a gráfica. Folhas A3 (297 x 420 mm) com até 54 etiquetas redondas (6 x 9) de 42 mm, com 2 mm entre elas. Cortar na borda de fora do aro.\r\n"+
+		"Imprima em tamanho real (100%%, sem \"ajustar à página\").\r\n"+
+		"O arquivo etiquetas.csv diz a cor de cada tag e traz o PIN de ativação (confidencial: não mande para a gráfica).\r\n", label, len(tags), mid, len(tags)-mid)
 }

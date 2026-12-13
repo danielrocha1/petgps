@@ -28,6 +28,13 @@ type sheetLayout struct {
 	cell, qr       float64
 	pitchX, pitchY float64
 	showCode       bool
+	ring           *ringStyle // etiqueta redonda: aro e QR coloridos no lugar do quadrado de corte
+}
+
+// ringStyle: aro da etiqueta redonda. O diâmetro externo é o cell da folha e é também a linha de corte.
+type ringStyle struct {
+	width   float64
+	r, g, b float64 // 0 a 1
 }
 
 var (
@@ -36,6 +43,20 @@ var (
 	// A3 para a gráfica: QR de 4 cm de altura, sem texto; quadrados de 44 mm encostados (um corte serve aos dois lados), 54 por folha.
 	sheetA3 = sheetLayout{w: 297 * mmPt, h: 420 * mmPt, cols: 6, rows: 9, cell: 44 * mmPt, qr: 40 * mmPt, pitchX: 44 * mmPt, pitchY: 44 * mmPt}
 )
+
+// Cores do aro e do QR: rosa (fêmeas) mais escuro que o da arte da pata, para o QR ler bem com pouca luz; azul (machos) igual ao da arte.
+var ringColors = map[string]ringStyle{
+	"rosa": {width: 1.5 * mmPt, r: 0.839, g: 0.094, b: 0.435},
+	"azul": {width: 1.5 * mmPt, r: 0.008, g: 0.263, b: 0.722},
+}
+
+// sheetA3Round: A3 para a gráfica com etiquetas redondas de 42 mm e aro colorido, 54 por folha, 2 mm entre elas.
+// O QR é quadrado dentro do círculo: com 25,5 mm de lado os cantos ficam a 1,5 mm do aro.
+func sheetA3Round(ring ringStyle) sheetLayout {
+	L := sheetA3
+	L.cell, L.qr, L.ring = 42*mmPt, 25.5*mmPt, &ring
+	return L
+}
 
 type sheetTag struct {
 	url, code, serial string
@@ -84,9 +105,17 @@ func qrSheetPDF(tags []sheetTag, footer string, L sheetLayout) ([]byte, error) {
 			if start+i >= len(tags) {
 				break // última folha: sem contornos vazios
 			}
-			// guia de corte
-			fmt.Fprintf(&c, "0.6 G 0.4 w %s %s %s %s re S\n", f2(x), f2(top-cellSize), f2(cellSize), f2(cellSize))
+			if L.ring != nil {
+				drawRing(&c, x+cellSize/2, top-cellSize/2, cellSize/2, *L.ring)
+			} else { // guia de corte
+				fmt.Fprintf(&c, "0.6 G 0.4 w %s %s %s %s re S\n", f2(x), f2(top-cellSize), f2(cellSize), f2(cellSize))
+			}
 			t := tags[start+i]
+			if L.ring != nil { // QR na cor do aro
+				fmt.Fprintf(&c, "%.3f %.3f %.3f rg\n", L.ring.r, L.ring.g, L.ring.b)
+			} else {
+				c.WriteString("0 g\n")
+			}
 			// só o QR dentro do quadrado, centralizado
 			if err := drawQR(&c, t.url, x+(cellSize-qrSide)/2, top-(cellSize-qrSide)/2, qrSide); err != nil {
 				return nil, err
@@ -116,7 +145,23 @@ func qrSheetPDF(tags []sheetTag, footer string, L sheetLayout) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// drawQR desenha o QR em vetor: cada sequência horizontal de módulos pretos vira um retângulo.
+// drawRing desenha o aro por dentro do círculo de raio radius (PDF não tem círculo: são quatro curvas de Bézier).
+func drawRing(c *bytes.Buffer, cx, cy, radius float64, s ringStyle) {
+	r := radius - s.width/2
+	k := r * 0.5523
+	fmt.Fprintf(c, "%.3f %.3f %.3f RG %s w %s %s m\n", s.r, s.g, s.b, f2(s.width), f2(cx+r), f2(cy))
+	for _, p := range [][6]float64{
+		{cx + r, cy + k, cx + k, cy + r, cx, cy + r},
+		{cx - k, cy + r, cx - r, cy + k, cx - r, cy},
+		{cx - r, cy - k, cx - k, cy - r, cx, cy - r},
+		{cx + k, cy - r, cx + r, cy - k, cx + r, cy},
+	} {
+		fmt.Fprintf(c, "%s %s %s %s %s %s c\n", f2(p[0]), f2(p[1]), f2(p[2]), f2(p[3]), f2(p[4]), f2(p[5]))
+	}
+	c.WriteString("h S\n")
+}
+
+// drawQR desenha o QR em vetor, na cor de preenchimento já definida: cada sequência horizontal de módulos pretos vira um retângulo.
 func drawQR(c *bytes.Buffer, url string, x, top, qrSide float64) error {
 	q, err := qrcode.New(url, qrcode.High)
 	if err != nil {
@@ -125,7 +170,6 @@ func drawQR(c *bytes.Buffer, url string, x, top, qrSide float64) error {
 	q.DisableBorder = true // a margem branca da etiqueta já serve de zona de silêncio
 	bm := q.Bitmap()
 	m := qrSide / float64(len(bm))
-	c.WriteString("0 g\n")
 	for r, line := range bm {
 		y := top - float64(r+1)*m
 		for x0 := 0; x0 < len(line); {

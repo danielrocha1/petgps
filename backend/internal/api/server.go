@@ -90,7 +90,9 @@ func (s *Server) routes() {
 	}))
 	app.Use(s.csrfGuard)
 
-	app.Get("/healthz", func(c *fiber.Ctx) error { return c.JSON(fiber.Map{"status": "ok"}) })
+	healthz := func(c *fiber.Ctx) error { return c.JSON(fiber.Map{"status": "ok"}) }
+	app.Get("/healthz", healthz)
+	app.Get("/api/healthz", healthz) // também pelo proxy do frontend (/api/*), usado pelo keep-alive
 	app.Get("/readyz", func(c *fiber.Ctx) error {
 		ctx, cancel := context.WithTimeout(c.UserContext(), 2*time.Second)
 		defer cancel()

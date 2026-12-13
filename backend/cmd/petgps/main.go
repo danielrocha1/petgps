@@ -129,6 +129,7 @@ func run(log *slog.Logger) error {
 		errCh := make(chan error, 1)
 		go func() { errCh <- srv.App.Listen(cfg.HTTPAddr) }()
 		log.Info("API ouvindo", "addr", cfg.HTTPAddr, "env", cfg.Env)
+		go srv.RunKeepAlive(ctx)
 		select {
 		case err := <-errCh:
 			return err
