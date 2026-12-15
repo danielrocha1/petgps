@@ -7,7 +7,7 @@ import { api, ApiError } from "../../lib/api";
 import { REFERRAL_KEY } from "../../lib/contact";
 import { useFetch } from "../../lib/hooks";
 import { ago, brl, d, dt, freqLabel, label } from "../../lib/format";
-import { useAuth } from "../../lib/auth";
+import { trialActive, useAuth } from "../../lib/auth";
 import { disablePush, enablePush, needsInstallForPush, pushState, type PushState } from "../../lib/push";
 import {
   Alert, Badge, Button, Card, CardHeader, Checkbox, DescriptionList, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, Select, StatusBadge, Switch, Tabs, cx, useConfirm, useForm, useToast,
@@ -18,7 +18,7 @@ type Plan = { id: string; name: string; description: string; amount_cents: numbe
 type Sub = { id: string; status: string; plan_name: string; amount_cents: number; billing_frequency: number; billing_frequency_type: string; commitment_months: number;
   commitment_ends_at: string | null; setup_fee_cents: number; setup_fee_paid_at: string | null; init_point: string | null; started_at: string | null; next_billing_at: string | null; cancelled_at: string | null; max_pets: number;
   list_amount_cents: number | null; free_months: number; first_charge_at: string | null; credit_resume_at: string | null; coupon_code: string | null; pix?: boolean };
-type Offer = { list_amount_cents: number; amount_cents: number; setup_fee_cents: number; free_months: number; coupon_months: number; friend_month: boolean; credit_months: number; coupon_code: string | null; coupon_text: string | null };
+type Offer = { list_amount_cents: number; amount_cents: number; setup_fee_cents: number; free_months: number; coupon_months: number; friend_month: boolean; credit_months: number; coupon_code: string | null; coupon_text: string | null; trial_ends_at?: string | null };
 type SubResp = { subscription: Sub | null; billing_enabled: boolean; last_payment: { status: string; reason?: string; amount_cents: number; created_at: string } | null };
 
 // ---------------------------------------------------------------- Assinatura
@@ -123,11 +123,11 @@ export function SubscriptionPage() {
           {s.status === "PAUSED" && (s.credit_resume_at
             ? <Alert tone="success" title="Mês grátis por indicação" className="mt-5">Esta mensalidade não será cobrada. A assinatura volta sozinha em {d(s.credit_resume_at)} e sua proteção continua ativa.</Alert>
             : <Alert tone="warning" title="Assinatura pausada" className="mt-5">Sem cobranças e sem alertas até você reativar.</Alert>)}
-          {(s.free_months > 0 || s.coupon_code) && s.status !== "CANCELLED" && (
+          {(s.free_months > 0 || s.coupon_code || s.first_charge_at) && s.status !== "CANCELLED" && (
             <p className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
               {s.coupon_code && <Badge tone="accent">Cupom {s.coupon_code}</Badge>}
               {s.list_amount_cents && s.list_amount_cents !== s.amount_cents ? <span>Preço do plano {brl(s.list_amount_cents)}, você paga {brl(s.amount_cents)}.</span> : null}
-              {s.free_months > 0 && <span>{s.free_months === 1 ? "1 mês grátis" : `${s.free_months} meses grátis`}{s.first_charge_at ? ` · 1ª mensalidade em ${d(s.first_charge_at)}` : ""}.</span>}
+              {(s.free_months > 0 || s.first_charge_at) && <span>{[s.free_months > 0 && (s.free_months === 1 ? "1 mês grátis" : `${s.free_months} meses grátis`), s.first_charge_at && `1ª mensalidade em ${d(s.first_charge_at)}`].filter(Boolean).join(" · ")}.</span>}
             </p>
           )}
           {s.status === "CANCELLED" && <Alert tone="info" title={`Cancelada em ${d(s.cancelled_at)}`} className="mt-5">Escolha um plano abaixo para reativar a proteção.</Alert>}
@@ -160,6 +160,9 @@ export function SubscriptionPage() {
         <section aria-labelledby="planos">
           <h2 id="planos" className="type-h2 text-fg">Escolha seu plano</h2>
           <p className="mt-1 text-[14px] text-fg-3">Todos incluem página de identificação, alertas por e-mail com localização, histórico de leituras e mapa.</p>
+          {trialActive(me) && (
+            <Alert tone="success" title={`Você está no mês grátis até ${d(me!.trial_ends_at!)}`} className="mt-4">Pode assinar agora sem perder nada: a 1ª mensalidade só é cobrada depois dessa data.</Alert>
+          )}
           <Card className="mt-4">
             <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               <Input label="Cupom de desconto" optional value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} error={codeErr.coupon} placeholder="Ex.: BEMVINDO" />
@@ -330,12 +333,12 @@ function PushCard() {
 
 export function NotificationsPage() {
   const toast = useToast();
-  const prefs = useFetch<{ email_enabled: boolean; whatsapp_enabled: boolean; whatsapp_phone: string | null; notify_scan_without_location: boolean; whatsapp_available?: boolean }>("/me/notification-preferences");
+  const prefs = useFetch<{ email_enabled: boolean; whatsapp_enabled: boolean; whatsapp_phone: string | null; notify_scan_without_location: boolean; plan_reminders: boolean; whatsapp_available?: boolean }>("/me/notification-preferences");
   const waAvailable = !!prefs.data?.whatsapp_available;
   const hist = useFetch<{ locked?: boolean; items: { id: string; channel: string; template: string; status: string; created_at: string; sent_at: string | null }[] }>("/me/notifications");
-  const f = useForm({ whatsapp_enabled: false, whatsapp_phone: "", whatsapp_opt_in: false, notify_scan_without_location: true });
+  const f = useForm({ whatsapp_enabled: false, whatsapp_phone: "", whatsapp_opt_in: false, notify_scan_without_location: true, plan_reminders: true });
   useEffect(() => {
-    if (prefs.data) f.setValues({ whatsapp_enabled: prefs.data.whatsapp_enabled, whatsapp_phone: prefs.data.whatsapp_phone ?? "", whatsapp_opt_in: prefs.data.whatsapp_enabled, notify_scan_without_location: prefs.data.notify_scan_without_location });
+    if (prefs.data) f.setValues({ whatsapp_enabled: prefs.data.whatsapp_enabled, whatsapp_phone: prefs.data.whatsapp_phone ?? "", whatsapp_opt_in: prefs.data.whatsapp_enabled, notify_scan_without_location: prefs.data.notify_scan_without_location, plan_reminders: prefs.data.plan_reminders });
   }, [prefs.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = () => f.submit(async () => { await api.put("/me/notification-preferences", { ...f.values, whatsapp_phone: f.values.whatsapp_phone || null }); toast.success("Preferências salvas"); });
   return (
@@ -349,6 +352,7 @@ export function NotificationsPage() {
               {f.error && <Alert tone="danger">{f.error}</Alert>}
               <div className="flex items-start gap-3 rounded-xl bg-surface-2 p-3.5"><Mail className="mt-0.5 h-5 w-5 shrink-0 text-fg-3" /><span className="text-sm"><b className="text-fg">E-mail — sempre ativo</b><span className="block text-[12.5px] text-fg-3">Alertas de localização e de segurança da conta chegam sempre por e-mail.</span></span></div>
               <Switch checked={f.values.notify_scan_without_location} onChange={(v) => f.set("notify_scan_without_location", v)} label="Avisar leituras sem localização" description="Quando alguém abre a página da tag mas não compartilha onde está." />
+              <Switch checked={f.values.plan_reminders} onChange={(v) => f.set("plan_reminders", v)} label="Lembretes para assinar" description="E-mails sobre os planos, enviados só enquanto você não tem assinatura." />
               <PushCard />
               {waAvailable && <div className="space-y-4 rounded-xl border border-line p-4">
                 <Switch checked={f.values.whatsapp_enabled} onChange={(v) => f.set("whatsapp_enabled", v)} label={<span className="inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" />Alertas por WhatsApp</span>} description="Receba a localização também no WhatsApp." />

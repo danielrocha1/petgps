@@ -300,11 +300,7 @@ func (s *Server) subscribe(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	var firstCharge *time.Time
-	if o.FreeMonths > 0 {
-		t := s.Now().AddDate(0, o.FreeMonths, 0)
-		firstCharge = &t
-	}
+	firstCharge := o.firstCharge(s.Now())
 	var subID string
 	if err := tx.QueryRow(ctx, `WITH n AS (SELECT gen_random_uuid() AS id)
 		INSERT INTO subscriptions(id, user_id, plan_id, partner_id, external_reference, amount_cents, billing_frequency,
@@ -366,7 +362,7 @@ func (s *Server) activatePixSubscription(ctx context.Context, subID string) erro
 	defer tx.Rollback(ctx)
 	var userID, email, planName string
 	err = tx.QueryRow(ctx, `UPDATE subscriptions s SET status='AUTHORIZED', started_at=COALESCE(started_at, now()),
-		next_billing_at = now() + CASE WHEN s.billing_frequency_type='days' THEN make_interval(days => s.billing_frequency)
+		next_billing_at = GREATEST(now(), u.trial_ends_at) + CASE WHEN s.billing_frequency_type='days' THEN make_interval(days => s.billing_frequency)
 			ELSE make_interval(months => s.billing_frequency) END, updated_at=now()
 		FROM users u, subscription_plans sp WHERE s.id=$1 AND s.status IN ('PENDING','EXPIRED') AND u.id=s.user_id AND sp.id=s.plan_id
 		RETURNING s.user_id, u.email, sp.name`, subID).Scan(&userID, &email, &planName)

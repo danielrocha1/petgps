@@ -197,6 +197,8 @@ func TestWebPush(t *testing.T) {
 		t.Fatal("push deveria estar ativo")
 	}
 
+	e.endTrial(ownerID) // sem o mês grátis: conta sem acesso ao mapa do painel
+
 	// localização compartilhada gera e-mail e push
 	v := e.client()
 	r := v.do("GET", "/api/public/tags/"+code, nil)

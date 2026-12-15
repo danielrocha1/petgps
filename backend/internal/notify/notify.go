@@ -29,6 +29,9 @@ const (
 	Push     Channel = "PUSH"
 )
 
+// SubscribeReminder: convite diário para assinar. Vai sempre para o fim da fila, atrás dos alertas.
+const SubscribeReminder = "subscribe_reminder"
+
 type Execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
@@ -125,8 +128,8 @@ func (w *Worker) ProcessOnce(ctx context.Context) (int, error) {
 		WHERE id IN (
 			SELECT id FROM notification_logs
 			WHERE status IN ('PENDING','SENDING') AND next_attempt_at <= now()
-			ORDER BY next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, channel, template, recipient, payload, attempts, max_attempts`, batch)
+			ORDER BY (template = $2), next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+		RETURNING id, channel, template, recipient, payload, attempts, max_attempts`, batch, SubscribeReminder)
 	if err != nil {
 		return 0, err
 	}

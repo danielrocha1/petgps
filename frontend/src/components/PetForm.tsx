@@ -99,14 +99,13 @@ export type WizardResult = { body: ReturnType<typeof petToApi>; photo: File | nu
 
 const STEPS = ["Dados", "Foto", "Características", "Informações importantes", "Tag PETGPS", "Revisão"] as const;
 
-export function PetWizard({ initialTag, initialPhone, onFinish, conclusion }: {
+export function PetWizard({ initialTag, onFinish, conclusion }: {
   initialTag?: string;
-  initialPhone?: string;
   /** Executa os envios. Deve lançar ApiError com `fields` para que o assistente volte à etapa certa. */
   onFinish: (r: WizardResult) => Promise<void>;
   conclusion: ReactNode | null;
 }) {
-  const f = useForm<PetInput>({ ...emptyPet, contact_phone: initialPhone ?? "" });
+  const f = useForm<PetInput>(emptyPet);
   const [step, setStep] = useState(0);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -256,17 +255,46 @@ export function PetWizard({ initialTag, initialPhone, onFinish, conclusion }: {
   );
 }
 
-// ---------------------------------------------------------------- Campos da venda no balcão (assistente de venda)
+// ---------------------------------------------------------------- Triagem (cliente que leu a tag e venda no balcão)
 
-/** Dados mínimos do animal para a venda: o tutor completa o resto pelo painel. */
-export function PetSaleFields({ f }: { f: F }) {
+/** Foto escolhida na triagem, com prévia. O envio acontece depois que o animal é criado. */
+export function usePetPhoto() {
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const pick = (file: File | undefined) => {
+    setError(null);
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setError("Use uma foto JPG, PNG ou WEBP.");
+    setPhoto(file);
+    setPreview(URL.createObjectURL(file));
+  };
+  const reset = () => { setPhoto(null); setPreview(null); setError(null); };
+  return { photo, preview, error, pick, reset };
+}
+
+export function PetPhotoPicker({ p }: { p: ReturnType<typeof usePetPhoto> }) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div>
+      <p className="mb-1.5 text-[13px] font-semibold text-fg">Foto <span className="font-normal text-fg-3">(opcional)</span></p>
+      <button type="button" onClick={() => ref.current?.click()} className="flex w-full items-center gap-3 rounded-xl border border-dashed border-line-strong bg-surface p-3 text-left hover:border-secondary">
+        {p.preview ? <img src={p.preview} alt="" className="h-14 w-14 rounded-lg object-cover" /> : <span className="flex h-14 w-14 items-center justify-center rounded-lg bg-sunken text-fg-3"><ImagePlus className="h-5 w-5" /></span>}
+        <span className="text-sm"><span className="block font-semibold text-fg">{p.preview ? "Trocar foto" : "Adicionar foto"}</span><span className="text-[12.5px] text-fg-3">Ajuda quem encontrar a reconhecer o pet</span></span>
+      </button>
+      <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Foto do animal" onChange={(e) => p.pick(e.target.files?.[0])} />
+      {p.error && <p className="mt-1 text-[12.5px] font-medium text-danger">{p.error}</p>}
+    </div>
+  );
+}
+
+/** Primeira etapa da triagem: o contato vem depois, com os dados do dono. */
+export function PetTriageFields({ f }: { f: F }) {
   return (
     <div className="space-y-4">
       <BasicFields f={f} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="Raça" optional {...b(f, "breed")} />
-        <Input label="Telefone de contato (WhatsApp)" type="tel" required hint="Do tutor, para o botão de WhatsApp da tag" {...b(f, "contact_phone")} />
-      </div>
+      <Input label="Raça" optional placeholder="Ex.: SRD" {...b(f, "breed")} />
     </div>
   );
 }

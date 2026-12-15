@@ -26,7 +26,7 @@ Listagens: `?page=1&limit=25&q=texto` → `{items, total, limit, offset}`.
 ## Autenticação e conta
 | Método | Rota | |
 |---|---|---|
-| POST | `/auth/register` | `{name, email, password, phone?, referral_code?, accept_terms, tag_code?}` — com o `tag_code` de uma tag ainda não ativada, cria a conta (422 `tag_unavailable` se a tag não estiver livre; 429 `tag_locked` após 3 contas por dia na mesma tag). Sem tag, responde 403 `signup_closed`, a menos que `PUBLIC_SIGNUP=true`. A conta também pode ser criada pelo admin (venda direta) ou pelo parceiro. |
+| POST | `/auth/register` | `{name, email, password, phone?, referral_code?, accept_terms, tag_code?, pet?}` — com o `tag_code` de uma tag ainda não ativada, cria a conta; com `pet` (mesmo formato de `/customer/pets`), cadastra o animal e ativa a tag na mesma transação e devolve `pet_id` e `tag_display_code` (422 `tag_unavailable` se a tag não estiver livre; 429 `tag_locked` após 3 contas por dia na mesma tag). Sem tag, responde 403 `signup_closed`, a menos que `PUBLIC_SIGNUP=true`. A conta também pode ser criada pelo admin (venda direta) ou pelo parceiro. |
 | POST | `/auth/login` · `/auth/logout` | |
 | POST | `/auth/verify-email` | `{token}` |
 | POST | `/auth/forgot-password` · `/auth/reset-password` | `{email}` · `{token, password}` |
@@ -56,7 +56,9 @@ Listagens: `?page=1&limit=25&q=texto` → `{items, total, limit, offset}`.
 | POST · DELETE | `/customer/pets/:id/photos` · `/customer/pets/:id/photos/:photoId` | galeria (até 6 fotos extras, multipart `photo`); aparece na página pública |
 | POST | `/customer/pets/:id/photos/:photoId/main` | troca a foto principal por uma da galeria |
 | GET/POST | `/customer/contacts` · PUT/DELETE `/customer/contacts/:id` |
+| POST | `/public/reminders/stop?u=&t=` — desliga o convite diário para assinar (link assinado do e-mail, sem login) |
 | GET | `/customer/tags/check?code=` → `available \| mine_active \| mine_blocked \| taken \| unavailable \| invalid` (não registra leitura; tag bloqueada de terceiros responde `unavailable`) |
+| POST | `/admin/pets/:id/photo` · `/partner/pets/:id/photo` — foto enviada na venda (multipart `photo`), só para clientes da própria venda/clínica e se o animal ainda não tem foto (409 `photo_exists`) |
 | GET | `/admin/tags/check?code=` · `/partner/tags/check?code=` — diz se a tag lida pode ser ativada na venda (`available`, `partner_stock`, `not_in_stock`, `unavailable`), sem registrar leitura |
 | GET | `/customer/tags` · POST `/customer/tags/activate` `{code, pet_id}` · POST `/customer/tags/:id/block\|unblock` · POST `/customer/tags/:id/replace` `{code}` |
 | GET | `/customer/scans?pet_id=` · `/customer/locations?days=&pet_id=` |

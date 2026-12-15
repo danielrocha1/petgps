@@ -9,7 +9,8 @@ import { brl, d, label, phoneBR } from "../lib/format";
 import {
   Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, DataTable, EmptyState, ErrorState, Input, LoadingState, Modal, PageHeader, RadioCards, StatusBadge, cx, useConfirm, useForm, useToast,
 } from "../ds";
-import { PetSaleFields, PetWizardForm, emptyPet, petToApi, type PetInput } from "./PetForm";
+import { shrinkPhoto } from "../lib/image";
+import { PetPhotoPicker, PetTriageFields, PetWizardForm, emptyPet, petToApi, usePetPhoto, type PetInput } from "./PetForm";
 
 export type SaleChannel = "admin" | "partner";
 
@@ -59,9 +60,9 @@ export function SaleCustomerList({ channel, title, description, extra }: { chann
 }
 
 // ---------------------------------------------------------------- Assistente de venda (admin e parceiro)
-// Ordem do balcão: animal → dono → acesso. Tudo é gravado de uma vez no final.
+// Mesma triagem de quem lê a tag sem cadastro: pet → dono → acesso. Tudo é gravado de uma vez no final; a foto sobe em seguida.
 
-const SALE_STEPS = ["Animal", "Dono", "Acesso"] as const;
+const SALE_STEPS = ["Pet", "Dono", "Acesso"] as const;
 const WORDS = ["bola", "osso", "sol", "lua", "mar", "rio", "flor", "pata", "late", "miau", "nuvem", "trilha"];
 const strongPw = (pw: string) => pw.length >= 10 && /[0-9]/.test(pw) && /[A-Za-zÀ-ÿ]/.test(pw);
 function genPassword() {
@@ -84,10 +85,11 @@ function NewSaleWizard({ channel, initialTag, open, onClose, onDone }: { channel
   const toggleCoupon = (code: string) => setCouponCodes((cs) => cs.includes(code) ? cs.filter((x) => x !== code) : [...cs, code]);
   const activeCoupons = (couponList.data?.items ?? []).filter((c) => c.active && (!c.valid_until || new Date(c.valid_until) > new Date()));
   const pet = useForm<PetInput>(emptyPet);
+  const pic = usePetPhoto();
   const f = useForm({ tag_code: initialTag, name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const reset = () => { setCouponCodes([]); setStep(0); pet.setValues(emptyPet); pet.setErrors({}); f.setValues({ tag_code: initialTag, name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" }); f.setErrors({}); setError(null); };
+  const reset = () => { setCouponCodes([]); setStep(0); pic.reset(); pet.setValues(emptyPet); pet.setErrors({}); f.setValues({ tag_code: initialTag, name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" }); f.setErrors({}); setError(null); };
   const close = () => { reset(); onClose(); };
 
   // validação de cada etapa antes de avançar
@@ -96,12 +98,12 @@ function NewSaleWizard({ channel, initialTag, open, onClose, onDone }: { channel
     if (i === 0) {
       const pe: Record<string, string> = {};
       if (!pet.values.name.trim()) pe.name = "informe o nome do animal";
-      if (!pet.values.contact_phone.trim()) pe.contact_phone = "informe o WhatsApp do tutor";
       pet.setErrors(pe);
       return Object.keys(pe).length === 0;
     }
     if (i === 1) {
       if (f.values.name.trim().length < 2) e.name = "informe o nome do dono";
+      if (f.values.phone.replace(/\D/g, "").length < 10) e.phone = "informe DDD + número";
       if (!/^\S+@\S+\.\S+$/.test(f.values.email.trim())) e.email = "informe um e-mail válido";
       if (!f.values.consent_declared) e.consent_declared = "confirme a autorização do dono";
     }
@@ -111,7 +113,6 @@ function NewSaleWizard({ channel, initialTag, open, onClose, onDone }: { channel
   };
   const next = () => {
     if (!check(step)) return;
-    if (step === 0 && !f.values.phone) f.set("phone", pet.values.contact_phone);
     setStep((s) => s + 1);
   };
 
@@ -120,21 +121,28 @@ function NewSaleWizard({ channel, initialTag, open, onClose, onDone }: { channel
     setBusy(true); setError(null);
     try {
       const v = f.values;
-      const r = await api.post<{ customer_id: string; tag_display_code: string }>(`${CH[channel].api}/sales`, {
-        pet: petToApi(pet.values),
-        customer: { name: v.name, email: v.email, phone: v.phone || null, consent_declared: v.consent_declared },
+      const r = await api.post<{ customer_id: string; pet_id: string; tag_display_code: string }>(`${CH[channel].api}/sales`, {
+        // o celular do dono é também o contato de quem encontrar o pet
+        pet: petToApi({ ...pet.values, contact_phone: v.phone, show_whatsapp: true }),
+        customer: { name: v.name, email: v.email, phone: v.phone, consent_declared: v.consent_declared },
         tag_code: v.tag_code.trim(), access: v.access, password: v.access === "PASSWORD" ? v.password : "",
         ...(isAdmin ? { coupon_codes: couponCodes } : {}),
       });
       const tag = r.tag_display_code ? `Tag ${r.tag_display_code} ativada. ` : "";
-      const msg = v.access === "PASSWORD" ? `${tag}${v.name.split(" ")[0]} já pode entrar com o e-mail e a senha.` : `${tag}Convite enviado para ${v.email}.`;
+      let photoMsg = "";
+      if (pic.photo) {
+        try { const fd = new FormData(); fd.append("photo", await shrinkPhoto(pic.photo)); await api.upload(`${CH[channel].api}/pets/${r.pet_id}/photo`, fd); }
+        catch { photoMsg = " A foto não foi enviada: o dono pode adicioná-la pelo painel."; }
+      }
+      const msg = (v.access === "PASSWORD" ? `${tag}${v.name.split(" ")[0]} já pode entrar com o e-mail e a senha.` : `${tag}Convite enviado para ${v.email}.`) + photoMsg;
       reset();
       onDone(r.customer_id, msg);
     } catch (e) {
       if (e instanceof ApiError) {
         const pe: Record<string, string> = {}, ce: Record<string, string> = {};
         for (const [k, m] of Object.entries(e.fields ?? {})) {
-          if (k.startsWith("pet.")) pe[k.slice(4)] = m;
+          if (k === "pet.profile.contact_phone") ce.phone = m;
+          else if (k.startsWith("pet.")) pe[k.slice(4)] = m;
           else ce[k.startsWith("customer.") ? k.slice(9) : k] = m;
         }
         pet.setErrors(pe); f.setErrors(ce);
@@ -147,7 +155,7 @@ function NewSaleWizard({ channel, initialTag, open, onClose, onDone }: { channel
 
   const v = f.values;
   return (
-    <Modal open={open} onClose={close} size="lg" title="Nova venda" description={`${f.values.tag_code.trim() ? `Tag ${f.values.tag_code.trim()}. ` : ""}Cadastre o animal, depois o dono, e escolha como ele vai acessar o painel.`}
+    <Modal open={open} onClose={close} size="lg" title="Nova venda" description="Comece pelo pet, depois o dono, e escolha como ele vai acessar o painel."
       footer={<>
         {step > 0 ? <Button variant="outline" icon={<ChevronLeft className="h-4 w-4" />} onClick={() => setStep((s) => s - 1)}>Voltar</Button> : <Button variant="outline" onClick={close}>Cancelar</Button>}
         {step < 2 ? <Button onClick={next}>Continuar<ChevronRight className="h-4 w-4" /></Button>
@@ -167,17 +175,20 @@ function NewSaleWizard({ channel, initialTag, open, onClose, onDone }: { channel
 
       {step === 0 && (
         <div className="space-y-4">
-          <PetSaleFields f={pet} />
-          <Input label="Código da tag" optional placeholder="abcde-fghjk" autoComplete="off" autoCapitalize="none" className="font-mono tracking-wider"
-            hint={`A tag que você vai entregar, do ${CH[channel].stock}. Em branco, você ativa depois.`} {...f.bind("tag_code")} />
+          {initialTag && !f.errors.tag_code
+            ? <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-fg-2">Tag <b className="font-mono text-fg">{initialTag}</b></p>
+            : <Input label="Código da tag" optional placeholder="abcde-fghjk" autoComplete="off" autoCapitalize="none" className="font-mono tracking-wider"
+                hint={`A tag que você vai entregar, do ${CH[channel].stock}. Em branco, você ativa depois.`} {...f.bind("tag_code")} />}
+          <PetTriageFields f={pet} />
+          <PetPhotoPicker p={pic} />
         </div>
       )}
 
       {step === 1 && (
         <div className="space-y-4">
           <Input label="Nome do dono" required autoComplete="off" data-autofocus {...f.bind("name")} />
+          <Input label="WhatsApp do dono, com DDD" type="tel" required autoComplete="off" placeholder="(11) 98888-7777" hint={`Quem encontrar ${pet.values.name.trim() || "o pet"} e ler a tag pode falar com ele por aqui.`} {...f.bind("phone")} />
           <Input label="E-mail" type="email" required autoComplete="off" hint="É o login dele no painel." {...f.bind("email")} />
-          <Input label="Celular" type="tel" optional {...f.bind("phone")} />
           <Checkbox error={f.errors.consent_declared} checked={v.consent_declared} onChange={(e) => f.set("consent_declared", e.target.checked)}
             label="O dono autorizou este cadastro" description="E foi informado sobre os Termos de Uso e a Política de Privacidade." />
         </div>
@@ -218,7 +229,7 @@ function NewSaleWizard({ channel, initialTag, open, onClose, onDone }: { channel
             <ul className="mt-2 space-y-1.5 text-fg-2">
               <li><b className="text-fg">{pet.values.name || "—"}</b> · {label("species", pet.values.species)}{pet.values.breed ? ` · ${pet.values.breed}` : ""}</li>
               <li>Dono: <b className="text-fg">{v.name || "—"}</b> · {v.email || "—"}</li>
-              <li>{v.tag_code.trim() ? <>Tag <span className="font-mono text-fg">{v.tag_code.trim()}</span> será ativada</> : "Sem tag agora: ative depois, na página da venda"}</li>
+              <li>{v.tag_code.trim() ? <>Tag <span className="font-mono text-fg">{v.tag_code.trim()}</span> será ativada, com 1 mês grátis para o dono</> : "Sem tag agora: ative depois, na página da venda"}</li>
               <li>{v.access === "PASSWORD" ? "Acesso com a senha definida agora" : "Convite por e-mail para criar a senha"}</li>
               {isAdmin && couponCodes.length > 0 && <li>Cupons: <b className="text-fg">{couponCodes.join(", ")}</b></li>}
             </ul>

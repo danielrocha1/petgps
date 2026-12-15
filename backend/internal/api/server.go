@@ -114,6 +114,7 @@ func (s *Server) routes() {
 	pub.Post("/scans/:id/location-status", s.limit(20, time.Minute, "pubstatus"), s.publicLocationStatus)
 	pub.Get("/scans/:id/contact", s.limit(20, time.Minute, "pubcontact"), s.publicContact)
 	pub.Get("/plans", s.listActivePlans)
+	pub.Post("/reminders/stop", s.limit(20, time.Minute, "pubstop"), s.stopReminders)
 	pub.Get("/partners/:ref", s.limit(30, time.Minute, "pubref"), s.publicPartnerByRef)
 
 	api.Post("/webhooks/mercadopago", s.limit(600, time.Minute, "mpwh"), s.mpWebhook)
@@ -201,6 +202,7 @@ func (s *Server) routes() {
 	pa.Post("/customers/:id/pets", s.requirePerm("partner.customers"), s.partnerCreatePet)
 	pa.Post("/customers/:id/invite", s.requirePerm("partner.customers"), s.partnerResendInvite)
 	pa.Get("/tags", s.requirePerm("partner.tags"), s.partnerTags)
+	pa.Post("/pets/:id/photo", s.requirePerm("partner.customers"), s.staffUploadPetPhoto(true))
 	pa.Get("/tags/check", s.requirePerm("partner.tags"), s.staffCheckTag(true))
 	pa.Post("/tags/activate", s.requirePerm("partner.tags"), s.partnerActivateTag)
 	pa.Get("/sales", s.requirePerm("partner.sales"), s.partnerSales)
@@ -227,6 +229,7 @@ func (s *Server) routes() {
 	ad.Post("/customers/:id/pets", s.requirePerm("admin.users"), s.adminCreateCustomerPet)
 	ad.Post("/customers/:id/invite", s.requirePerm("admin.users"), s.adminResendInvite)
 	ad.Delete("/customers/:id", s.requirePerm("admin.users"), s.adminDeleteCustomer)
+	ad.Post("/pets/:id/photo", s.requirePerm("admin.users"), s.staffUploadPetPhoto(false))
 	ad.Get("/tags/check", s.requirePerm("admin.tags"), s.staffCheckTag(false))
 	ad.Post("/tags/activate", s.requirePerm("admin.tags"), s.adminActivateTag)
 	ad.Get("/pets", s.requirePerm("admin.pets"), s.adminPets)

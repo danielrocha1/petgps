@@ -72,7 +72,7 @@ func (s *Server) listMyLocations(c *fiber.Ctx) error {
 func (s *Server) getNotifPrefs(c *fiber.Ctx) error {
 	items, err := s.queryList(c.UserContext(), `INSERT INTO notification_preferences(user_id) VALUES ($1)
 		ON CONFLICT (user_id) DO UPDATE SET user_id=EXCLUDED.user_id
-		RETURNING email_enabled, whatsapp_enabled, whatsapp_phone, whatsapp_opt_in_at, notify_scan_without_location`, mustPrincipal(c).UserID)
+		RETURNING email_enabled, whatsapp_enabled, whatsapp_phone, whatsapp_opt_in_at, notify_scan_without_location, plan_reminders`, mustPrincipal(c).UserID)
 	if err != nil {
 		return err
 	}
@@ -92,6 +92,7 @@ func (s *Server) putNotifPrefs(c *fiber.Ctx) error {
 		WhatsAppPhone             *string `json:"whatsapp_phone"`
 		WhatsAppOptIn             bool    `json:"whatsapp_opt_in"`
 		NotifyScanWithoutLocation bool    `json:"notify_scan_without_location"`
+		PlanReminders             *bool   `json:"plan_reminders"` // ausente: mantém como está
 	}
 	if err := bind(c, &r); err != nil {
 		return err
@@ -112,12 +113,12 @@ func (s *Server) putNotifPrefs(c *fiber.Ctx) error {
 	}
 	defer tx.Rollback(ctx)
 	// e-mail é o canal obrigatório de segurança e de alertas (sempre ativo)
-	if _, err := tx.Exec(ctx, `INSERT INTO notification_preferences(user_id, whatsapp_enabled, whatsapp_phone, whatsapp_opt_in_at, notify_scan_without_location)
-		VALUES ($1,$2,$3, CASE WHEN $2 THEN now() END, $4)
+	if _, err := tx.Exec(ctx, `INSERT INTO notification_preferences(user_id, whatsapp_enabled, whatsapp_phone, whatsapp_opt_in_at, notify_scan_without_location, plan_reminders)
+		VALUES ($1,$2,$3, CASE WHEN $2 THEN now() END, $4, COALESCE($5::boolean, true))
 		ON CONFLICT (user_id) DO UPDATE SET whatsapp_enabled=$2, whatsapp_phone=$3,
 		  whatsapp_opt_in_at = CASE WHEN $2 THEN COALESCE(notification_preferences.whatsapp_opt_in_at, now()) ELSE NULL END,
-		  notify_scan_without_location=$4, updated_at=now()`,
-		p.UserID, r.WhatsAppEnabled, r.WhatsAppPhone, r.NotifyScanWithoutLocation); err != nil {
+		  notify_scan_without_location=$4, plan_reminders=COALESCE($5::boolean, notification_preferences.plan_reminders), updated_at=now()`,
+		p.UserID, r.WhatsAppEnabled, r.WhatsAppPhone, r.NotifyScanWithoutLocation, r.PlanReminders); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO consent_records(subject_type, user_id, purpose, granted, policy_version, ip_hash)
@@ -143,7 +144,7 @@ func (s *Server) myNotifications(c *fiber.Ctx) error {
 	}
 	pg := pageOf(c)
 	items, err := s.queryList(c.UserContext(), `SELECT id, channel, template, status, attempts, created_at, sent_at
-		FROM notification_logs WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, mustPrincipal(c).UserID, pg.Limit, pg.Offset)
+		FROM notification_logs WHERE user_id=$1 AND template <> 'subscribe_reminder' ORDER BY created_at DESC LIMIT $2 OFFSET $3`, mustPrincipal(c).UserID, pg.Limit, pg.Offset)
 	if err != nil {
 		return err
 	}
@@ -352,6 +353,9 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 	if err := s.RunHealthReminders(ctx); err != nil {
 		s.Log.Error("lembretes de saúde", "err", err)
 	}
+	if err := s.RunPlanReminders(ctx); err != nil {
+		s.Log.Error("lembretes de plano", "err", err)
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -365,6 +369,9 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		case <-health.C:
 			if err := s.RunHealthReminders(ctx); err != nil {
 				s.Log.Error("lembretes de saúde", "err", err)
+			}
+			if err := s.RunPlanReminders(ctx); err != nil {
+				s.Log.Error("lembretes de plano", "err", err)
 			}
 			if err := s.RunReferralCredits(ctx); err != nil {
 				s.Log.Error("créditos de indicação", "err", err)

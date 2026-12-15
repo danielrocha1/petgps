@@ -261,7 +261,7 @@ export const myNotifications: AlertSource = {
     return r.items.filter((n) => { const k = n.template + "|" + n.created_at.slice(0, 16); if (once.has(k)) return false; once.add(k); return true; }).slice(0, 8)
       .map((n) => ({ id: n.id, title: label("template", n.template), tone: n.template === "location_shared" || n.template === "payment_rejected" ? "warning" : "info", when: n.created_at,
         unread: Date.parse(n.created_at) > seen,
-        to: n.template === "location_shared" ? "/app/mapa" : n.template === "health_reminder" ? "/app/animais" : n.template.startsWith("subscription") || n.template === "payment_rejected" ? "/app/assinatura" : undefined }));
+        to: n.template === "location_shared" ? "/app/mapa" : n.template === "health_reminder" ? "/app/animais" : n.template.startsWith("subscription") || n.template === "trial_ending" || n.template === "payment_rejected" ? "/app/assinatura" : undefined }));
   },
   markSeen: () => api.post("/me/notifications/seen"),
 };

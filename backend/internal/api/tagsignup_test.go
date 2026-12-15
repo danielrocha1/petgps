@@ -76,3 +76,60 @@ func TestStaffCheckTag(t *testing.T) {
 		t.Fatal("consultar a tag não pode registrar leitura")
 	}
 }
+
+// Triagem: o pet vem antes do dono e tudo é gravado junto (conta + animal + tag ativa), ou nada.
+func TestSignupWithPetActivatesTag(t *testing.T) {
+	e := newEnv(t)
+	e.s.Cfg.PublicSignup = false
+	tagID, code, _ := e.newTag(nil)
+	email := uniqueEmail("triagem")
+	body := tagSignupBody(email, code)
+	pet := func(name string) map[string]any {
+		return map[string]any{"name": name, "species": "DOG", "sex": "MALE", "profile": map[string]any{"contact_phone": "11988887777", "show_whatsapp": true}}
+	}
+
+	// animal inválido: aponta o campo e não cria a conta
+	body["pet"] = pet("")
+	c := e.client()
+	r := c.do("POST", "/api/auth/register", body)
+	expect(t, r, 422)
+	if f, _ := r.JSON["error"].(map[string]any)["fields"].(map[string]any); f["pet.name"] == nil {
+		t.Fatalf("campo do animal não apontado: %s", r.Body)
+	}
+	if n := e.count(`SELECT count(*) FROM users WHERE email=$1`, email); n != 0 {
+		t.Fatal("conta criada sem o animal")
+	}
+
+	body["pet"] = pet("Thor")
+	r = c.do("POST", "/api/auth/register", body)
+	expect(t, r, 201)
+	if n := e.count(`SELECT count(*) FROM nfc_tags WHERE id=$1 AND status='ACTIVE' AND pet_id=$2 AND owner_id=$3`, tagID, r.str("pet_id"), r.str("id")); n != 1 {
+		t.Fatalf("tag não ativada: %s", r.Body)
+	}
+	expect(t, c.do("GET", "/api/customer/pets/"+r.str("pet_id"), nil), 200) // já logado
+
+	// sem tag, o animal não abre o cadastro
+	noTag := tagSignupBody(uniqueEmail("triagem"), "")
+	noTag["pet"] = pet("Mel")
+	expect(t, e.client().do("POST", "/api/auth/register", noTag), 403)
+}
+
+// Foto enviada na venda: só de clientes da própria clínica ou venda direta, e nunca por cima da foto existente.
+func TestStaffPetPhoto(t *testing.T) {
+	e := newEnv(t)
+	pa, paID := e.partner("Clínica Foto", refCode())
+	pb, _ := e.partner("Clínica Foto B", refCode())
+	adm := e.admin()
+	_, code, _ := e.newTag(&paID)
+	r := pa.do("POST", "/api/partner/sales", map[string]any{
+		"pet":      map[string]any{"name": "Nina", "species": "CAT", "sex": "FEMALE", "profile": map[string]any{"contact_phone": "11988887777", "show_whatsapp": true}},
+		"customer": map[string]any{"name": "Rui Alves", "email": uniqueEmail("foto"), "phone": "11988887777", "consent_declared": true},
+		"tag_code": code, "access": "INVITE", "password": "",
+	})
+	expect(t, r, 201)
+	path := "/pets/" + r.str("pet_id") + "/photo"
+	expect(t, pb.do("POST", "/api/partner"+path, pngPhoto(t)), 404)
+	expect(t, adm.do("POST", "/api/admin"+path, pngPhoto(t)), 404) // cliente da clínica não é da venda direta
+	expect(t, pa.do("POST", "/api/partner"+path, pngPhoto(t)), 200)
+	expect(t, pa.do("POST", "/api/partner"+path, pngPhoto(t)), 409)
+}

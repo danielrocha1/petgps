@@ -424,6 +424,7 @@ export function AdminSettings() {
   };
   const ret = get("retention") as Record<string, number>;
   const bill = get("billing") as Record<string, boolean>;
+  const rem = get("reminders") as Record<string, boolean>;
   const integ = s.data.integrations;
   return (
     <>
@@ -443,6 +444,11 @@ export function AdminSettings() {
           </ul>
         </Card>
         <RetentionCard key={JSON.stringify(ret)} value={ret} disabled={!editable} onSave={(v) => save("retention", v)} />
+        <Card>
+          <CardHeader title="Lembretes por e-mail" />
+          <Switch disabled={!editable} checked={!!rem.subscribe_daily} onChange={(v) => save("reminders", { subscribe_daily: v })}
+            label="Convite diário para assinar" description="Um e-mail por dia, a partir das 9h, para clientes com e-mail confirmado e sem assinatura. Não vai para quem está no mês grátis nem para quem pediu para parar. O aviso de fim do mês grátis (3 dias antes) é enviado sempre." />
+        </Card>
         <Card>
           <CardHeader title="Alertas e assinatura" />
           <Switch disabled={!editable} checked={!!bill.require_subscription_for_alerts} onChange={(v) => save("billing", { require_subscription_for_alerts: v })}

@@ -41,7 +41,7 @@ Se {{.pet_name}} estiver perdid{{.g}}, marque-{{.g}} como perdid{{.g}} no painel
 	},
 	"tag_activated": {
 		Subject: "Tag PETGPS ativada para {{.pet_name}}",
-		Body:    "A tag {{.tag_code}} foi ativada e vinculada a {{.pet_name}} em {{.when}}.\n\nSe não foi você, bloqueie a tag no painel imediatamente.",
+		Body:    "A tag {{.tag_code}} foi ativada e vinculada a {{.pet_name}} em {{.when}}.{{if .trial_until}}\n\nVocê ganhou 1 mês grátis com tudo liberado, até {{.trial_until}}. Não é preciso cartão.{{end}}\n\nSe não foi você, bloqueie a tag no painel imediatamente.",
 		CTA:     "Abrir painel", CTAKey: "panel_url",
 	},
 	"tag_blocked": {
@@ -89,6 +89,22 @@ Se {{.pet_name}} estiver perdid{{.g}}, marque-{{.g}} como perdid{{.g}} no painel
 		Body:    "Pronto! Este aparelho vai receber os alertas do PETGPS na hora.",
 		CTA:     "Abrir painel", CTAKey: "panel_url",
 	},
+	"trial_ending": {
+		Subject: "Seu mês grátis no PETGPS termina em {{.until}}",
+		Body: `Olá, {{.name}}! Seu mês grátis termina em {{.until}}.
+
+Depois dessa data, a tag de {{.pet_name}} e a página pública continuam funcionando, mas o mapa, o histórico de leituras, os contatos de emergência e o histórico de alertas ficam bloqueados.
+
+Assine antes e não perca nada: a 1ª mensalidade só é cobrada quando o mês grátis terminar.`,
+		CTA: "Escolher meu plano", CTAKey: "panel_url",
+	},
+	SubscribeReminder: {
+		Subject: "{{.pet_name}}: {{.headline}}",
+		Body: `Olá, {{.name}}! {{.text}}
+
+Escolha um plano para ter a proteção completa de {{.pet_name}}.`,
+		CTA: "Ver planos", CTAKey: "panel_url",
+	},
 	"health_reminder": {
 		Subject: "{{.pet_name}}: {{.record_name}} {{.due_text}}",
 		Body: `Lembrete da carteira de saúde de {{.pet_name}}: {{.record_kind}} "{{.record_name}}" {{.due_text}} ({{.due_date}}).
@@ -131,7 +147,7 @@ var layout = htmltpl.Must(htmltpl.New("layout").Parse(`<!doctype html><html lang
 {{range .Lines}}<p style="margin:0 0 10px">{{.}}</p>{{end}}
 {{if .CTAURL}}<p style="margin:24px 0"><a href="{{.CTAURL}}" style="background:#c4462a;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold">{{.CTA}}</a></p>{{end}}
 </td></tr>
-<tr><td style="padding:16px 28px;font-size:12px;color:#5c6475;border-top:1px solid #e7e1d6">PETGPS — identificação inteligente para animais. Você recebe este e-mail porque possui uma conta PETGPS.</td></tr>
+<tr><td style="padding:16px 28px;font-size:12px;color:#5c6475;border-top:1px solid #e7e1d6">PETGPS — identificação inteligente para animais. Você recebe este e-mail porque possui uma conta PETGPS.{{if .StopURL}}<br><a href="{{.StopURL}}" style="color:#5c6475">Parar de receber estes lembretes</a>{{end}}</td></tr>
 </table></td></tr></table></body></html>`))
 
 // Render produz assunto, texto e HTML.
@@ -155,18 +171,26 @@ func Render(name string, payload map[string]any) (subject, text, html string, er
 			ctaURL = v
 		}
 	}
+	stopURL, _ := payload["unsubscribe_url"].(string)
+	if !strings.HasPrefix(stopURL, "https://") && !strings.HasPrefix(stopURL, "http://") {
+		stopURL = ""
+	}
 	var buf bytes.Buffer
 	err = layout.Execute(&buf, map[string]any{
 		"Subject": subject,
 		"Lines":   strings.Split(text, "\n"),
 		"CTA":     t.CTA,
 		"CTAURL":  htmltpl.URL(ctaURL), // já validado como http(s)
+		"StopURL": htmltpl.URL(stopURL),
 	})
 	if err != nil {
 		return
 	}
 	if ctaURL != "" && !strings.Contains(text, ctaURL) {
 		text += "\n\n" + t.CTA + ": " + ctaURL
+	}
+	if stopURL != "" {
+		text += "\n\nParar de receber estes lembretes: " + stopURL
 	}
 	return subject, text, buf.String(), nil
 }

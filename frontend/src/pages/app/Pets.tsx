@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Activity, AlertTriangle, BellRing, Camera, CheckCircle2, ChevronRight, ExternalLink, Heart, MapPin, Nfc, PawPrint, Plus, ShieldAlert, ShieldCheck, Trash2,
 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { shrinkPhoto } from "../../lib/image";
 import { useFetch } from "../../lib/hooks";
-import { ago, dt, g, label, petStatusLabel } from "../../lib/format";
-import { useAuth } from "../../lib/auth";
+import { ago, d, dt, g, label, petStatusLabel } from "../../lib/format";
+import { trialActive, useAuth } from "../../lib/auth";
 import {
   Alert, Avatar, Badge, Button, Card, CardHeader, Checkbox, EmptyState, ErrorState, LoadingState, Modal, PageHeader, StatusBadge, Tabs, Textarea, cx, useConfirm, useToast,
 } from "../../ds";
@@ -49,7 +49,8 @@ export function Overview() {
   if (ov.error) return <ErrorState message={ov.error} onRetry={ov.reload} />;
   if (!ov.data || !pets.data) return <LoadingState variant="page" />;
   const o = ov.data;
-  const protectedOk = o.subscription_status === "AUTHORIZED" && o.active_tags > 0 && me?.email_verified;
+  const onTrial = trialActive(me) && o.subscription_status !== "AUTHORIZED";
+  const protectedOk = (o.subscription_status === "AUTHORIZED" || onTrial) && o.active_tags > 0 && me?.email_verified;
   const steps = [
     { done: !!me?.email_verified, label: "Confirmar e-mail", to: undefined as string | undefined, action: async () => { await api.post("/me/resend-verification"); toast.success("Link reenviado", "Confira sua caixa de entrada."); refresh(); } },
     { done: o.pets > 0, label: "Cadastrar seu pet", to: "/app/animais/novo" },
@@ -67,12 +68,18 @@ export function Overview() {
         </Alert>
       )}
 
+      {onTrial && (
+        <Alert tone="success" title={`Mês grátis até ${d(me!.trial_ends_at!)}`} action={<Link to="/app/assinatura"><Button size="sm" variant="outline">Ver planos</Button></Link>}>
+          Tudo liberado, sem cartão. Se você assinar antes, a 1ª mensalidade só é cobrada quando o mês grátis terminar.
+        </Alert>
+      )}
+
       {/* Status de proteção */}
       <Card className={cx(protectedOk && "border-transparent! bg-navy! text-white")}>
         {protectedOk ? (
           <div className="flex items-center gap-4">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-peach/15 text-peach"><ShieldCheck className="h-6 w-6" /></span>
-            <div><p className="type-h3">Proteção ativa</p><p className="text-sm text-white/75">Plano {o.plan_name} · {o.active_tags} identificação(ões) ativa(s). Você será avisado a cada leitura.</p></div>
+            <div><p className="type-h3">Proteção ativa</p><p className="text-sm text-white/75">{onTrial ? "Mês grátis" : `Plano ${o.plan_name}`} · {o.active_tags} identificação(ões) ativa(s). Você será avisado a cada leitura.</p></div>
           </div>
         ) : (
           <>
@@ -194,15 +201,13 @@ export function PetsPage() {
 
 export function PetNew() {
   const [sp] = useSearchParams();
-  // quem acabou de criar a conta pela tag não precisa digitar o celular de novo
-  const fromSignup = useLocation().state as { phone?: string } | null;
   const [done, setDone] = useState<{ id: string; name: string; sex: string; tag: string | null; tagErr: string | null; photoErr: string | null } | null>(null);
   return (
     <div className="mx-auto max-w-3xl">
       {!done && <PageHeader title="Cadastrar pet" description="Um passo de cada vez. Você pode voltar a qualquer etapa." />}
       <Card>
         <PetWizard
-          initialTag={sp.get("tag") ?? undefined} initialPhone={fromSignup?.phone}
+          initialTag={sp.get("tag") ?? undefined}
           onFinish={async ({ body, photo, tag }) => {
             const r = await api.post<{ id: string; name: string }>("/customer/pets", body);
             let photoErr: string | null = null, tagCode: string | null = null, tagErr: string | null = null;

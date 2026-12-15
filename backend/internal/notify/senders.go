@@ -44,6 +44,10 @@ func (s *SMTPSender) Send(ctx context.Context, m Message) (string, error) {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <%s>\r\nDate: %s\r\nMIME-Version: 1.0\r\n",
 		from.String(), to.String(), mime.QEncoding.Encode("utf-8", m.Subject), msgID, time.Now().Format(time.RFC1123Z))
+	// cancelamento em 1 clique no próprio Gmail/Outlook (RFC 8058)
+	if u, _ := m.Payload["unsubscribe_1click"].(string); strings.HasPrefix(u, "https://") && !strings.ContainsAny(u, "\r\n<>") {
+		fmt.Fprintf(&b, "List-Unsubscribe: <%s>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n", u)
+	}
 	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", boundary)
 	fmt.Fprintf(&b, "--%s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s\r\n", boundary, m.Text)
 	fmt.Fprintf(&b, "--%s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s\r\n--%s--\r\n", boundary, m.HTML, boundary)

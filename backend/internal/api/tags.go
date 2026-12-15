@@ -56,6 +56,10 @@ func (s *Server) activateTag(ctx context.Context, tx pgx.Tx, t *tagRow, petID, o
 		t.ID, petID, ownerID); err != nil {
 		return err
 	}
+	trialEnds, err := startFirstTagTrial(ctx, tx, ownerID)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO tag_activations(tag_id, pet_id, owner_id, actor_id, partner_id, action) VALUES ($1,$2,$3,$4,$5,'ACTIVATED')`,
 		t.ID, petID, ownerID, actorID, coalesce(actorPartner, t.PartnerID)); err != nil {
 		return err
@@ -70,9 +74,13 @@ func (s *Server) activateTag(ctx context.Context, tx pgx.Tx, t *tagRow, petID, o
 	if err := tx.QueryRow(ctx, `SELECT u.email, p.name FROM users u, pets p WHERE u.id=$1 AND p.id=$2`, ownerID, petID).Scan(&email, &petName); err != nil {
 		return err
 	}
-	_, err := notify.Enqueue(ctx, tx, notify.Notification{UserID: &ownerID, Channel: notify.Email, Template: "tag_activated", Recipient: email,
-		Payload: map[string]any{"pet_name": petName, "tag_code": security.FormatPublicCode(t.Code), "when": fmtWhen(s.Now()),
-			"panel_url": s.Cfg.PublicBaseURL + "/app/tags"},
+	payload := map[string]any{"pet_name": petName, "tag_code": security.FormatPublicCode(t.Code), "when": fmtWhen(s.Now()),
+		"panel_url": s.Cfg.PublicBaseURL + "/app/tags"}
+	if trialEnds != nil {
+		payload["trial_until"] = trialEnds.In(brTZ).Format("02/01/2006")
+	}
+	_, err = notify.Enqueue(ctx, tx, notify.Notification{UserID: &ownerID, Channel: notify.Email, Template: "tag_activated", Recipient: email,
+		Payload:   payload,
 		DedupeKey: "tag_activated:" + t.ID + ":" + petID})
 	return err
 }

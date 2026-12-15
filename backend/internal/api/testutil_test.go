@@ -283,6 +283,14 @@ func (e *env) subscribe(userID string) {
 	}
 }
 
+// endTrial encerra o mês grátis da primeira tag.
+func (e *env) endTrial(userID string) {
+	e.t.Helper()
+	if _, err := e.s.DB.Exec(e.ctx, `UPDATE users SET trial_ends_at=now()-interval '1 minute' WHERE id=$1 AND trial_ends_at IS NOT NULL`, userID); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *env) admin() *client {
 	email := uniqueEmail("admin")
 	if err := e.s.CreateAdmin(e.ctx, email, "Admin Teste", "senha-admin-123"); err != nil {

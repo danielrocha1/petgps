@@ -178,12 +178,25 @@ type offer struct {
 	CouponIDs       []string // todos os cupons aplicados (resgates)
 	CouponCode      string   // códigos aplicados, separados por " + "
 	CouponText      string
+	TrialEndsAt     *time.Time // fim do mês grátis da primeira tag, se ainda em andamento: a cobrança só começa depois
 	rewardIDs       []string
+}
+
+// firstCharge: data da 1ª mensalidade (nil = cobra já). Os meses grátis contam a partir do fim do mês da primeira tag.
+func (o offer) firstCharge(now time.Time) *time.Time {
+	if o.FreeMonths == 0 && o.TrialEndsAt == nil {
+		return nil
+	}
+	if o.TrialEndsAt != nil && o.TrialEndsAt.After(now) {
+		now = *o.TrialEndsAt
+	}
+	t := now.AddDate(0, o.FreeMonths, 0)
+	return &t
 }
 
 func (o offer) JSON() fiber.Map {
 	return fiber.Map{"list_amount_cents": o.ListAmount, "amount_cents": o.Amount, "setup_fee_cents": o.Setup, "free_months": o.FreeMonths,
-		"coupon_months": o.CouponMonths, "friend_month": o.FriendMonth, "credit_months": o.CreditMonths,
+		"coupon_months": o.CouponMonths, "friend_month": o.FriendMonth, "credit_months": o.CreditMonths, "trial_ends_at": o.TrialEndsAt,
 		"coupon_code": nilIfEmpty(o.CouponCode), "coupon_text": nilIfEmpty(o.CouponText)}
 }
 
@@ -196,7 +209,8 @@ func (s *Server) buildOffer(ctx context.Context, db pgx.Tx, userID string, plan 
 	if err := db.QueryRow(ctx, `SELECT
 		EXISTS(SELECT 1 FROM payments WHERE user_id=$1 AND kind='SETUP_FEE' AND status='APPROVED'),
 		EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND started_at IS NOT NULL),
-		(SELECT referred_by_user_id IS NOT NULL FROM users WHERE id=$1)`, userID).Scan(&setupPaid, &everSubscribed, &referred); err != nil {
+		(SELECT referred_by_user_id IS NOT NULL FROM users WHERE id=$1),
+		(SELECT trial_ends_at FROM users WHERE id=$1 AND trial_ends_at > now() + interval '1 hour')`, userID).Scan(&setupPaid, &everSubscribed, &referred, &o.TrialEndsAt); err != nil {
 		return o, err
 	}
 	if setupPaid {

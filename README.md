@@ -76,6 +76,7 @@ Pontos que ficaram em aberto na concepção foram modelados de forma **configur�
 | Parcelamento | **Bloqueado** (`max_installments = 1` no banco) até validar a modalidade no checkout do MP | migration + produto |
 | Animais por assinatura | 1 (campo `max_pets` por plano) | Admin › Planos |
 | Parceria com clínicas | Comissão sobre adesão e/ou mensalidades por N meses **e** estoque próprio de tags (revenda) | Admin › Parceiros |
+| Mês grátis | 1 mês com tudo liberado, sem cartão, na **primeira tag** que o tutor ativa (uma vez por conta). Assinando antes do fim, a 1ª mensalidade só é cobrada depois | `internal/api/access.go` |
 | Alertas sem assinatura | Enviados (desligável). A página pública **sempre** funciona | Admin › Configurações |
 
 ## Estado atual e próximos passos

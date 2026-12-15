@@ -15,7 +15,7 @@ const page = <T extends Record<string, ComponentType>>(load: () => Promise<T>, n
 
 const Home = lazy(() => import("./pages/public/Home"));
 const auth = () => import("./pages/public/Auth");
-const Login = page(auth, "Login"), Register = page(auth, "Register"), ForgotPassword = page(auth, "ForgotPassword"), ResetPassword = page(auth, "ResetPassword"), VerifyEmail = page(auth, "VerifyEmail");
+const Login = page(auth, "Login"), Register = page(auth, "Register"), ForgotPassword = page(auth, "ForgotPassword"), ResetPassword = page(auth, "ResetPassword"), VerifyEmail = page(auth, "VerifyEmail"), StopReminders = page(auth, "StopReminders");
 const legal = () => import("./pages/public/Legal");
 const Privacy = page(legal, "Privacy"), Terms = page(legal, "Terms");
 const pets = () => import("./pages/app/Pets");
@@ -132,6 +132,7 @@ export default function App() {
                 <Route path="/esqueci-senha" element={<ForgotPassword />} />
                 <Route path="/redefinir-senha" element={<ResetPassword />} />
                 <Route path="/verificar-email" element={<VerifyEmail />} />
+                <Route path="/lembretes/parar" element={<StopReminders />} />
                 <Route path="/privacidade" element={<Privacy />} />
                 <Route path="/termos" element={<Terms />} />
 

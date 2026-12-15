@@ -11,9 +11,13 @@ export type Me = {
   partner_id: string | null;
   partner_name: string | null;
   permissions: string[];
-  /** Tutor com assinatura ativa (sempre true para os demais papéis). */
+  /** Tutor com assinatura ativa ou no mês grátis (sempre true para os demais papéis). */
   full_access: boolean;
+  /** Fim do mês grátis da primeira tag; null se nunca teve. Pode já ter passado. */
+  trial_ends_at?: string | null;
 };
+
+export const trialActive = (me: Me | null) => !!me?.trial_ends_at && Date.parse(me.trial_ends_at) > Date.now();
 
 type Ctx = { me: Me | null; loading: boolean; error: string | null; refresh: () => Promise<void>; logout: () => Promise<void>; setMe: (m: Me | null) => void };
 const AuthCtx = createContext<Ctx>(null!);

@@ -683,6 +683,7 @@ func (s *Server) adminPutSetting(c *fiber.Ctx) error {
 		"billing":         {"require_subscription_for_alerts": "bool"},
 		"policy_versions": {"terms": "string", "privacy": "string", "location": "string"},
 		"referrals":       {"auto_apply": "bool"},
+		"reminders":       {"subscribe_daily": "bool"},
 	}
 	sc, ok := schemas[key]
 	if !ok {

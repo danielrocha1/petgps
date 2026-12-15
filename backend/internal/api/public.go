@@ -112,11 +112,10 @@ func (s *Server) publicTag(c *fiber.Ctx) error {
 		y := int(s.Now().Sub(*birth).Hours() / 24 / 365.25)
 		pet.AgeYears = &y
 	}
-	// Contatos de emergência na página pública fazem parte da assinatura.
+	// Contatos de emergência na página pública fazem parte da assinatura (e do mês grátis).
 	pet.EmergencyContact, err = s.queryList(ctx, `SELECT name, relationship, phone FROM emergency_contacts
 		WHERE owner_id=$1 AND show_public AND (pet_id IS NULL OR pet_id=$2)
-		  AND EXISTS (SELECT 1 FROM subscriptions WHERE user_id=$1
-		      AND (status='AUTHORIZED' OR (status='PAUSED' AND credit_resume_at IS NOT NULL))) ORDER BY created_at LIMIT 3`, *ownerID, *petID)
+		  AND `+fullAccessSQL+` ORDER BY created_at LIMIT 3`, *ownerID, *petID)
 	if err != nil {
 		return err
 	}
@@ -225,7 +224,8 @@ func (s *Server) alertsEnabled(ctx context.Context, db pgx.Tx, ownerID string) b
 		return true
 	}
 	var ok bool
-	_ = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND status='AUTHORIZED')`, ownerID).Scan(&ok)
+	_ = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND status='AUTHORIZED')
+		OR EXISTS(SELECT 1 FROM users WHERE id=$1 AND trial_ends_at > now())`, ownerID).Scan(&ok)
 	return ok
 }
 

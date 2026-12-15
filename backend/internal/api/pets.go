@@ -267,6 +267,54 @@ func (s *Server) uploadPetPhoto(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"photo_url": s.Store.URL(key)})
 }
 
+// staffUploadPetPhoto: foto enviada por quem vende (admin ou parceiro), junto com a venda. Só para clientes da própria
+// venda direta ou da própria clínica, e só enquanto o animal não tem foto: a escolhida pelo tutor não é trocada.
+func (s *Server) staffUploadPetPhoto(partner bool) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		id, err := paramUUID(c, "id")
+		if err != nil {
+			return err
+		}
+		ctx := c.UserContext()
+		var hasPhoto bool
+		if partner {
+			err = s.DB.QueryRow(ctx, `SELECT COALESCE(p.photo_key,'')<>'' FROM pets p JOIN users u ON u.id=p.owner_id
+				WHERE p.id=$1 AND p.deleted_at IS NULL AND u.deleted_at IS NULL AND u.origin_partner_id=$2`, id, pid(c)).Scan(&hasPhoto)
+		} else {
+			err = s.DB.QueryRow(ctx, `SELECT COALESCE(p.photo_key,'')<>'' FROM pets p JOIN users u ON u.id=p.owner_id
+				WHERE p.id=$1 AND p.deleted_at IS NULL AND u.deleted_at IS NULL AND u.role='CUSTOMER'
+				  AND (u.origin_partner_id IS NULL OR u.sold_directly)`, id).Scan(&hasPhoto)
+		}
+		if err != nil {
+			return notFoundIf(err)
+		}
+		errHasPhoto := apiErr(409, "photo_exists", "este animal já tem foto; só o tutor pode trocá-la")
+		if hasPhoto {
+			return errHasPhoto
+		}
+		data, ct, ext, err := readUploadedImage(c)
+		if err != nil {
+			return err
+		}
+		key := newPhotoKey(id, ext)
+		if err := s.Store.Put(ctx, key, data, ct); err != nil {
+			return err
+		}
+		tag, err := s.DB.Exec(ctx, `UPDATE pets SET photo_key=$2, updated_at=now() WHERE id=$1 AND COALESCE(photo_key,'')=''`, id, key)
+		if err != nil || tag.RowsAffected() == 0 { // o tutor enviou a dele neste meio-tempo
+			if derr := s.Store.Delete(ctx, key); derr != nil {
+				s.Log.Warn("falha ao remover foto não usada", "key", key, "err", derr)
+			}
+			if err != nil {
+				return err
+			}
+			return errHasPhoto
+		}
+		s.audit(c, nil, "pet.photo_added_by_staff", "pet", id, nil)
+		return c.JSON(fiber.Map{"photo_url": s.Store.URL(key)})
+	}
+}
+
 func (s *Server) setPetStatus(c *fiber.Ctx) error {
 	id, err := paramUUID(c, "id")
 	if err != nil {

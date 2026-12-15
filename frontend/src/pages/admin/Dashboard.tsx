@@ -29,7 +29,7 @@ const PLAN_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(
 const nf = (v: number) => v.toLocaleString("pt-BR");
 
 const ACTIONS: Record<string, string> = {
-  "tags.batch_created": "gerou um lote de tags", "tags.imported": "importou tags", "tags.assigned": "enviou tags a um parceiro", "tag.activated": "ativou uma tag",
+  "tags.batch_created": "gerou um lote de tags", "tags.imported": "importou tags", "tags.assigned": "enviou tags a um parceiro", "tag.activated": "ativou uma tag", "pet.photo_added_by_staff": "enviou a foto de um pet",
   "partner.tag_activated": "ativou uma tag na clínica", "pet.created": "cadastrou um animal", "partner.customer_created": "cadastrou um cliente", "admin.customer_created": "fez uma venda direta", "admin.pet_created": "cadastrou um animal na venda direta", "admin.tag_activated": "ativou uma tag do estoque central",
   "subscription.status_synced": "assinatura atualizada pelo Mercado Pago", "subscription.checkout_started": "iniciou uma assinatura", "admin.partner_created": "cadastrou um parceiro",
   "plan.updated": "alterou um plano", "plan.created": "criou um plano", "tag.blocked": "bloqueou uma tag", "admin.export": "exportou dados", "lgpd.export": "exportou os próprios dados",

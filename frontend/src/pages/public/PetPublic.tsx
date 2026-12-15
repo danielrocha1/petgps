@@ -336,7 +336,7 @@ function NotActivated({ code }: { code: string }) {
     : me ? <Link to={activate} className={tagPrimary}>Ativar esta tag</Link>
     : (
       <div className="space-y-3">
-        <Link to={`/cadastro?tag=${encodeURIComponent(code)}`} className={tagPrimary}>Criar conta e ativar</Link>
+        <Link to={`/cadastro?tag=${encodeURIComponent(code)}`} className={tagPrimary}>Cadastrar meu pet</Link>
         <Link to={`/entrar?next=${encodeURIComponent(activate)}`} className={tagSecondary}>Já tenho conta</Link>
       </div>
     );
@@ -344,11 +344,11 @@ function NotActivated({ code }: { code: string }) {
     <Shell>
       <Message icon={<ShieldCheck className="h-7 w-7 text-coral" />} title="Tag nova, pronta para ativar" action={actions}>
         A tag <span className="whitespace-nowrap font-mono">{code}</span> ainda não está vinculada a um animal.{" "}
-        Se ela é sua, ative agora: leva poucos minutos.
+        Se ela é sua, ative agora: leva poucos minutos.{!loading && !me && <> <b className="text-navy">A primeira tag vem com 1 mês grátis.</b></>}
       </Message>
       {!loading && !me && (
         <ol className="mx-6 mb-6 space-y-3 rounded-2xl bg-white p-5 text-[14.5px] text-navy ring-1 ring-black/5">
-          {["Crie sua conta", "Cadastre seu animal", "Pronto: a tag passa a identificar seu pet"].map((t, i) => (
+          {["Cadastre seu pet", "Informe seus dados", "Pronto: a tag já fica ativa"].map((t, i) => (
             <li key={t} className="flex items-center gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cream text-[13px] font-bold">{i + 1}</span>{t}</li>
           ))}
         </ol>

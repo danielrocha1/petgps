@@ -123,6 +123,7 @@ type registerReq struct {
 	ReferralCode *string `json:"referral_code"`
 	AcceptTerms  bool    `json:"accept_terms"`
 	TagCode      string  `json:"tag_code"` // quem tem uma tag ainda não ativada se cadastra mesmo com o autocadastro fechado
+	Pet          *petIn  `json:"pet"`      // com a tag: o animal é cadastrado e a tag ativada junto com a conta
 }
 
 // tagSignupMaxAccounts: contas criadas por dia com a mesma tag enquanto ela não é ativada (além do limite por IP).
@@ -184,6 +185,14 @@ func (s *Server) register(c *fiber.Ctx) error {
 	if err := v.err(); err != nil {
 		return err
 	}
+	if r.Pet != nil {
+		if !withTag {
+			return &APIError{Status: 422, Code: "validation", Message: "informe o código da tag", Fields: map[string]string{"tag_code": "obrigatório"}}
+		}
+		if err := r.Pet.validate(); err != nil {
+			return prefixFields(err, "pet.")
+		}
+	}
 	ctx := c.UserContext()
 	// o código de indicação pode ser de uma clínica parceira (origem comercial) ou de um cliente (indique um amigo)
 	var partnerID, referrerID *string
@@ -214,25 +223,53 @@ func (s *Server) register(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	userID, err := s.createUser(ctx, r.Name, r.Email, hash, r.Phone, "CUSTOMER", partnerID, c)
+	// conta, animal e ativação da tag entram juntos: se algo falhar, não sobra conta sem pet
+	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
+	defer tx.Rollback(ctx)
+	userID, err := s.createUserTx(ctx, tx, r.Name, r.Email, hash, r.Phone, "CUSTOMER", partnerID, c)
+	if err != nil {
+		return err
+	}
+	out := fiber.Map{"id": userID}
 	if tagID != "" {
-		s.audit(c, nil, "tag.signup", "tag", tagID, map[string]any{"user_id": userID})
+		s.audit(c, tx, "tag.signup", "tag", tagID, map[string]any{"user_id": userID})
+	}
+	if r.Pet != nil {
+		petID, err := s.insertPet(ctx, tx, userID, nil, *r.Pet)
+		if err != nil {
+			return err
+		}
+		t, err := s.lockTagByCode(ctx, tx, r.TagCode)
+		if err != nil {
+			return tagFieldErr(err)
+		}
+		if !activatable(t.Status) { // outra pessoa ativou neste meio-tempo
+			return tagFieldErr(errTagUnavailable)
+		}
+		if err := s.activateTag(ctx, tx, t, petID, userID, userID, nil); err != nil {
+			return err
+		}
+		s.audit(c, tx, "tag.activated", "tag", t.ID, map[string]any{"pet_id": petID, "user_id": userID})
+		out["pet_id"], out["tag_display_code"] = petID, security.FormatPublicCode(t.Code)
 	}
 	if referrerID != nil {
-		if _, err := s.DB.Exec(ctx, `UPDATE users SET referred_by_user_id=$2 WHERE id=$1`, userID, *referrerID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE users SET referred_by_user_id=$2 WHERE id=$1`, userID, *referrerID); err != nil {
 			return err
 		}
 	}
-	if err := s.sendVerification(ctx, userID, r.Email, r.Name); err != nil {
+	if err := s.sendVerificationTx(ctx, tx, userID, r.Email, r.Name); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	if err := s.startSession(c, userID); err != nil {
 		return err
 	}
-	return c.Status(201).JSON(fiber.Map{"id": userID})
+	return c.Status(201).JSON(out)
 }
 
 // createUser grava usuário + consentimentos + preferências numa transação.
@@ -493,20 +530,21 @@ func (s *Server) me(c *fiber.Ctx) error { return s.meByID(c, mustPrincipal(c).Us
 
 func (s *Server) meByID(c *fiber.Ctx, id string) error {
 	var out struct {
-		ID            string   `json:"id"`
-		Name          string   `json:"name"`
-		Email         string   `json:"email"`
-		Phone         *string  `json:"phone"`
-		Role          string   `json:"role"`
-		EmailVerified bool     `json:"email_verified"`
-		PartnerID     *string  `json:"partner_id"`
-		PartnerName   *string  `json:"partner_name"`
-		Permissions   []string `json:"permissions"`
-		FullAccess    bool     `json:"full_access"` // tutor com assinatura ativa (sempre true para outros papéis)
+		ID            string     `json:"id"`
+		Name          string     `json:"name"`
+		Email         string     `json:"email"`
+		Phone         *string    `json:"phone"`
+		Role          string     `json:"role"`
+		EmailVerified bool       `json:"email_verified"`
+		PartnerID     *string    `json:"partner_id"`
+		PartnerName   *string    `json:"partner_name"`
+		Permissions   []string   `json:"permissions"`
+		FullAccess    bool       `json:"full_access"`   // tutor com assinatura ativa ou no mês grátis (sempre true para outros papéis)
+		TrialEndsAt   *time.Time `json:"trial_ends_at"` // mês grátis da primeira tag (pode já ter terminado)
 	}
-	err := s.DB.QueryRow(c.UserContext(), `SELECT u.id, u.name, u.email, u.phone, u.role, u.email_verified_at IS NOT NULL, pu.partner_id, p.name
+	err := s.DB.QueryRow(c.UserContext(), `SELECT u.id, u.name, u.email, u.phone, u.role, u.email_verified_at IS NOT NULL, pu.partner_id, p.name, u.trial_ends_at
 		FROM users u LEFT JOIN partner_users pu ON pu.user_id=u.id LEFT JOIN partners p ON p.id=pu.partner_id WHERE u.id=$1`, id).
-		Scan(&out.ID, &out.Name, &out.Email, &out.Phone, &out.Role, &out.EmailVerified, &out.PartnerID, &out.PartnerName)
+		Scan(&out.ID, &out.Name, &out.Email, &out.Phone, &out.Role, &out.EmailVerified, &out.PartnerID, &out.PartnerName, &out.TrialEndsAt)
 	if err != nil {
 		return err
 	}
