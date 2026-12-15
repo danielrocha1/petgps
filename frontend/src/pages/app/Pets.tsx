@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Activity, AlertTriangle, BellRing, Camera, CheckCircle2, ChevronRight, ExternalLink, Heart, MapPin, Nfc, PawPrint, Plus, ShieldAlert, ShieldCheck, Trash2,
 } from "lucide-react";
@@ -194,13 +194,15 @@ export function PetsPage() {
 
 export function PetNew() {
   const [sp] = useSearchParams();
+  // quem acabou de criar a conta pela tag não precisa digitar o celular de novo
+  const fromSignup = useLocation().state as { phone?: string } | null;
   const [done, setDone] = useState<{ id: string; name: string; sex: string; tag: string | null; tagErr: string | null; photoErr: string | null } | null>(null);
   return (
     <div className="mx-auto max-w-3xl">
       {!done && <PageHeader title="Cadastrar pet" description="Um passo de cada vez. Você pode voltar a qualquer etapa." />}
       <Card>
         <PetWizard
-          initialTag={sp.get("tag") ?? undefined}
+          initialTag={sp.get("tag") ?? undefined} initialPhone={fromSignup?.phone}
           onFinish={async ({ body, photo, tag }) => {
             const r = await api.post<{ id: string; name: string }>("/customer/pets", body);
             let photoErr: string | null = null, tagCode: string | null = null, tagErr: string | null = null;
@@ -224,7 +226,7 @@ export function PetNew() {
                 <p className="mx-auto mt-2 max-w-md text-fg-2">Falta só vincular a tag PETGPS para ativar a proteção.</p>
               )}
               <div className="mx-auto mt-4 max-w-md space-y-2 text-left">
-                {done.tagErr && <Alert tone="warning" title="A tag não foi vinculada">{done.tagErr} Confira o código e o PIN e tente novamente.</Alert>}
+                {done.tagErr && <Alert tone="warning" title="A tag não foi vinculada">{done.tagErr} Confira o código e tente novamente.</Alert>}
                 {done.photoErr && <Alert tone="warning" title="A foto não foi enviada">{done.photoErr} Você pode enviá-la na página do animal.</Alert>}
               </div>
               <div className="mt-6 flex flex-wrap justify-center gap-2">

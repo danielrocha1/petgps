@@ -171,11 +171,10 @@ func TestTagActivationLifecycle(t *testing.T) {
 	pet := e.createPet(a, "Luna")
 	tagID, code, pin := e.newTag(nil)
 
-	// PIN errado e animal de outro tutor
-	expect(t, a.do("POST", "/api/customer/tags/activate", map[string]any{"code": code, "pin": "000000x", "pet_id": pet}), 422)
+	// animal de outro tutor
 	expect(t, b.do("POST", "/api/customer/tags/activate", map[string]any{"code": code, "pin": pin, "pet_id": pet}), 422)
 	// código formatado com hífen e maiúsculas é aceito
-	r := a.do("POST", "/api/customer/tags/activate", map[string]any{"code": strings.ToUpper(security.FormatPublicCode(code)), "pin": pin, "pet_id": pet})
+	r := a.do("POST", "/api/customer/tags/activate", map[string]any{"code": strings.ToUpper(security.FormatPublicCode(code)), "pet_id": pet})
 	expect(t, r, 201)
 	// não pode ativar duas vezes
 	petB := e.createPet(b, "Outro")
@@ -198,8 +197,8 @@ func TestTagActivationLifecycle(t *testing.T) {
 	expect(t, a.do("POST", "/api/customer/tags/"+tagID+"/unblock", nil), 200)
 
 	// substituição
-	_, code2, pin2 := e.newTag(nil)
-	r = a.do("POST", "/api/customer/tags/"+tagID+"/replace", map[string]any{"code": code2, "pin": pin2})
+	_, code2, _ := e.newTag(nil)
+	r = a.do("POST", "/api/customer/tags/"+tagID+"/replace", map[string]any{"code": code2})
 	expect(t, r, 200)
 	expect(t, pub.do("GET", "/api/public/tags/"+code, nil), 404)
 	expect(t, pub.do("GET", "/api/public/tags/"+code2, nil), 200)
@@ -232,8 +231,8 @@ func TestPublicCodeEntropyAndValidation(t *testing.T) {
 func activePetTag(e *env) (owner *client, ownerID, petID, tagID, code string) {
 	owner, ownerID = e.customer()
 	petID = e.createPet(owner, "Thor")
-	tagID, code, pin := e.newTag(nil)
-	expect(e.t, owner.do("POST", "/api/customer/tags/activate", map[string]any{"code": code, "pin": pin, "pet_id": petID}), 201)
+	tagID, code, _ = e.newTag(nil)
+	expect(e.t, owner.do("POST", "/api/customer/tags/activate", map[string]any{"code": code, "pet_id": petID}), 201)
 	return
 }
 
@@ -760,7 +759,7 @@ func TestAdminTagBatchAndExports(t *testing.T) {
 	if pngs != 25 || !hasCSV || pdfs != 2 {
 		t.Fatalf("zip: %d pngs, csv=%v, pdfs=%d", pngs, hasCSV, pdfs)
 	}
-	// PIN exportado funciona para ativação
+	// código exportado funciona para ativação (o PIN, se enviado, é ignorado)
 	cols := strings.Split(lines[1], ",")
 	cust, _ := e.customer()
 	pet := e.createPet(cust, "Mel")

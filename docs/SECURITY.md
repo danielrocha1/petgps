@@ -13,7 +13,7 @@
 | XSS | React escapa a saída. E-mails com `html/template`. CSP restritiva no Nginx (`script-src 'self'`). Uploads validados pelo conteúdo (JPG/PNG/WEBP) e servidos com `nosniff` |
 | Injeção em planilhas | Exportação CSV neutraliza células iniciadas por `= + - @` |
 | Rate limiting | Nginx (10 req/s geral, 2 req/s públicas) + aplicação por rota (login 10/min, página pública 40/min, envio de localização 12/min, ativação 10/min) |
-| Enumeração de tags | Código público aleatório de 10 caracteres (≈50 bits, `crypto/rand`), nunca sequencial. Tag inválida, bloqueada ou desconhecida → mesmo 404 sem dados. Ativação exige código + PIN (6 dígitos, cifrado com AES-256-GCM) com rate limit |
+| Enumeração de tags | Código público aleatório de 10 caracteres (≈50 bits, `crypto/rand`), nunca sequencial. Tag inválida, bloqueada ou desconhecida → mesmo 404 sem dados. Ativação exige login e o código da tag, com rate limit; o PIN do lote (cifrado com AES-256-GCM) não é mais pedido. Risco aceito: quem ler o QR de uma tag ainda não vendida pode ativá-la |
 | Manipulação de leitura | Envio de localização exige `scan_token` HMAC do evento, prazo de 1 h, no máximo 5 envios por leitura e coordenadas validadas |
 | Spam / robôs | Reaproveitamento por IP (2 min), marcação de leituras suspeitas (volume ou user-agent de robô) sem notificação, aviso "sem localização" limitado a 1 por tag a cada 30 min |
 | Webhooks | HMAC `x-signature` do Mercado Pago validado. Idempotência por chave. Estado sempre confirmado consultando a API do MP |

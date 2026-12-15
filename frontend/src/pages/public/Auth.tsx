@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { REFERRAL_KEY, salesWhatsAppUrl } from "../../lib/contact";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Bell, CheckCircle2, MailCheck, MapPin, Nfc, ShieldCheck, XCircle } from "lucide-react";
 import { api } from "../../lib/api";
 import { homeFor, useAuth, type Me } from "../../lib/auth";
-import { Alert, Button, Input, Logo, useForm } from "../../ds";
+import { Alert, Button, Checkbox, Input, Logo, useForm } from "../../ds";
 
 const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") ? n : null);
 
@@ -39,6 +39,9 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle?: Re
   );
 }
 
+/** Código da tag quando o destino depois do login é a ativação (/app/ativar?code=...). */
+const tagFromNext = (next: string | null) => (next?.startsWith("/app/ativar?") ? new URLSearchParams(next.split("?")[1]).get("code") : null);
+
 const linkCls = "font-semibold text-secondary underline-offset-2 hover:underline dark:text-peach";
 
 export function Login() {
@@ -47,12 +50,15 @@ export function Login() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const next = safeNext(sp.get("next"));
+  const tag = tagFromNext(next);
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     f.submit(async () => { const me = await api.post<Me>("/auth/login", f.values); setMe(me); nav(next ?? homeFor(me), { replace: true }); });
   };
   return (
-    <AuthShell title="Entrar na sua conta" subtitle={<>Ainda não tem conta? Ela é criada na compra da tag. <Link className={linkCls} to="/cadastro">Saiba como</Link></>}>
+    <AuthShell title="Entrar na sua conta" subtitle={tag
+      ? <>Entre para ativar a tag <span className="font-mono">{tag}</span>. Ainda não tem conta? <Link className={linkCls} to={`/cadastro?tag=${encodeURIComponent(tag)}`}>Crie agora</Link></>
+      : <>Ainda não tem conta? <Link className={linkCls} to="/cadastro">Saiba como criar</Link></>}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {f.error && <Alert tone="danger">{f.error}</Alert>}
         <Input label="E-mail" type="email" autoComplete="email" required autoFocus {...f.bind("email")} />
@@ -64,15 +70,62 @@ export function Login() {
   );
 }
 
-/** O autocadastro foi desativado: a conta é criada por quem vende a tag (equipe PETGPS ou parceiro). */
+/** Cadastro de quem tem a tag em mãos: o código vem do QR lido. Depois segue para o cadastro do animal. */
+function TagSignup({ initialCode }: { initialCode: string }) {
+  const f = useForm({ tag_code: initialCode, name: "", email: "", phone: "", password: "", accept_terms: false });
+  const { me, refresh } = useAuth();
+  const nav = useNavigate();
+  const [creating, setCreating] = useState(false);
+  const activate = (code: string) => `/app/ativar${code ? `?code=${encodeURIComponent(code)}` : ""}`;
+  if (me && !creating) return <Navigate to={me.role === "CUSTOMER" ? activate(initialCode) : initialCode ? `/p/${encodeURIComponent(initialCode)}` : homeFor(me)} replace />;
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    f.submit(async () => {
+      const v = f.values;
+      setCreating(true);
+      try {
+        await api.post("/auth/register", { ...v, phone: v.phone.trim() || null });
+        await refresh();
+      } catch (err) { setCreating(false); throw err; }
+      nav(`/app/animais/novo?tag=${encodeURIComponent(v.tag_code.trim())}`, { replace: true, state: { phone: v.phone.trim() } });
+    });
+  };
+  return (
+    <AuthShell title="Crie sua conta e ative a tag" subtitle="Em seguida você cadastra seu animal e a tag fica ativa.">
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        {f.error && <Alert tone="danger">{f.error}</Alert>}
+        {initialCode
+          ? <p className="rounded-xl bg-surface-2 p-4 text-sm text-fg-2">Tag <b className="font-mono text-fg">{initialCode}</b></p>
+          : <Input label="Código da tag" required autoComplete="off" autoCapitalize="none" placeholder="abcde-fghjk" className="font-mono tracking-wider" {...f.bind("tag_code")} />}
+        <Input label="Seu nome" autoComplete="name" required autoFocus={!!initialCode} {...f.bind("name")} />
+        <Input label="E-mail" type="email" autoComplete="email" required hint="É por ele que você recebe os alertas." {...f.bind("email")} />
+        <Input label="Celular com DDD" type="tel" autoComplete="tel" optional placeholder="(11) 98888-7777" {...f.bind("phone")} />
+        <Input label="Crie uma senha" type="password" autoComplete="new-password" required hint="Mínimo de 10 caracteres, com letras e números." {...f.bind("password")} />
+        <Checkbox checked={f.values.accept_terms} onChange={(e) => f.set("accept_terms", e.target.checked)} error={f.errors.accept_terms}
+          label={<>Li e aceito os <a href="/termos" target="_blank" rel="noreferrer" className={linkCls}>Termos</a> e a <a href="/privacidade" target="_blank" rel="noreferrer" className={linkCls}>Política de Privacidade</a></>} />
+        <Button type="submit" size="lg" block loading={f.busy}>Criar conta e continuar</Button>
+        <p className="text-center text-[13px] text-fg-3">Já tem conta? <Link className={linkCls} to={`/entrar?next=${encodeURIComponent(activate(f.values.tag_code.trim()))}`}>Entrar</Link></p>
+        <p className="text-center text-[13px] text-fg-3">Precisa de ajuda? <a className={linkCls} href={salesWhatsAppUrl(`Olá! Tenho a tag PETGPS ${f.values.tag_code.trim()} e preciso de ajuda para ativar.`)} target="_blank" rel="noopener noreferrer">Fale com a PETGPS</a></p>
+      </form>
+    </AuthShell>
+  );
+}
+
+/** Sem tag não há autocadastro: a página explica como conseguir uma. Com a tag (?tag=código) abre o cadastro. */
 export function Register() {
+  const [sp] = useSearchParams();
+  const tag = sp.get("tag");
+  return tag !== null ? <TagSignup key={tag} initialCode={tag.trim()} /> : <RegisterInfo />;
+}
+
+function RegisterInfo() {
   const [sp] = useSearchParams();
   const code = (sp.get("indicacao") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
   // guarda o código do amigo: a assinatura usa depois, quando a conta já existir
   useEffect(() => { if (code) try { localStorage.setItem(REFERRAL_KEY, code); } catch { /* modo privado */ } }, [code]);
   const msg = code ? `Olá! Fui indicado(a) por um amigo (código ${code}) e quero a tag PETGPS.` : undefined;
   return (
-    <AuthShell title="Sua conta nasce com a tag" subtitle="Não há cadastro pelo site. A conta é criada no momento da compra.">
+    <AuthShell title="Sua conta nasce com a tag" subtitle="Ela é criada na compra ou por você, ao ler a tag.">
       {code && (
         <Alert tone="success" title="Você foi indicado(a) por um amigo" className="mb-5">
           Use o código <b>{code}</b> ao escolher o plano e ganhe o 1º mês grátis. Ele já fica salvo neste aparelho.
@@ -91,6 +144,7 @@ export function Register() {
         ))}
       </ol>
       <div className="mt-7 space-y-2.5">
+        <Link to="/cadastro?tag=" className="block"><Button size="lg" block>Já tenho a tag</Button></Link>
         <a href={salesWhatsAppUrl(msg)} target="_blank" rel="noopener noreferrer" className="block"><Button size="lg" variant="secondary" block>Falar com a PETGPS</Button></a>
         <Link to="/entrar" className="block"><Button size="lg" variant="outline" block>Já recebi o convite: entrar</Button></Link>
       </div>

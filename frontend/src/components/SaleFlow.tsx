@@ -26,6 +26,8 @@ export function SaleCustomerList({ channel, title, description, extra }: { chann
   const nav = useNavigate();
   const toast = useToast();
   const open = sp.has("novo");
+  const tag = sp.get("tag") ?? ""; // tag lida no celular: segue preenchida até a ativação
+  const dropTag = () => { sp.delete("tag"); setSp(sp, { replace: true }); };
   const [key, setKey] = useState(0);
   const openNew = () => { sp.set("novo", "1"); setSp(sp); };
   const close = () => { sp.delete("novo"); setSp(sp, { replace: true }); };
@@ -34,8 +36,13 @@ export function SaleCustomerList({ channel, title, description, extra }: { chann
       <PageHeader title={title} description={description}
         actions={<Button icon={<UserPlus className="h-4 w-4" />} onClick={openNew}>Nova venda</Button>} />
       {extra}
+      {tag && !open && (
+        <Alert tone="info" className="mb-4" title={`Ativar a tag ${tag}`} action={<Button size="sm" variant="outline" onClick={dropTag}>Cancelar</Button>}>
+          Toque no cliente que vai receber a tag, ou use "Nova venda" se ele ainda não tem cadastro.
+        </Alert>
+      )}
       <DataTable<Customer>
-        path={`${c.api}/customers`} reloadKey={key} searchPlaceholder="Buscar por nome ou e-mail" caption="Clientes" onRowClick={(r) => nav(`${c.app}/${r.id}`)}
+        path={`${c.api}/customers`} reloadKey={key} searchPlaceholder="Buscar por nome ou e-mail" caption="Clientes" onRowClick={(r) => nav(`${c.app}/${r.id}${tag ? `?tag=${encodeURIComponent(tag)}` : ""}`)}
         empty={{ title: "Nenhum cliente ainda", description: "Cadastre o tutor no balcão: ele recebe um e-mail para definir a senha.", icon: <Users className="h-5 w-5" />, action: <Button size="sm" onClick={openNew}>Cadastrar cliente</Button> }}
         columns={[
           { key: "name", label: "Cliente", primary: true, sortValue: (r) => r.name.toLowerCase(), render: (r) => <span className="flex items-center gap-3"><Avatar name={r.name} size={32} /><span className="min-w-0"><span className="block truncate font-medium">{r.name}</span><span className="block truncate text-[12.5px] text-fg-3">{r.email}</span></span></span> },
@@ -46,7 +53,7 @@ export function SaleCustomerList({ channel, title, description, extra }: { chann
           { key: "created_at", label: "Cadastro", hideOnMobile: true, sortValue: (r) => r.created_at, render: (r) => <span className="text-fg-2">{d(r.created_at)}</span> },
         ]}
       />
-      <NewSaleWizard channel={channel} open={open} onClose={close} onDone={(id, msg) => { close(); setKey((k) => k + 1); toast.success("Venda concluída", msg); nav(`${c.app}/${id}`); }} />
+      <NewSaleWizard key={tag} initialTag={tag} channel={channel} open={open} onClose={close} onDone={(id, msg) => { close(); setKey((k) => k + 1); toast.success("Venda concluída", msg); nav(`${c.app}/${id}`); }} />
     </>
   );
 }
@@ -68,7 +75,7 @@ const couponEffect = (c: CouponOpt) => c.description || (c.kind === "TRACKING" ?
   : c.kind === "RECURRING_FIXED" ? `${brl(c.value)} por mês` : c.kind === "RECURRING_PERCENT" ? `${c.value}% na mensalidade`
   : c.kind === "SETUP_FIXED" ? `${brl(c.value)} na adesão` : `${c.value}% na adesão`);
 
-function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChannel; open: boolean; onClose: () => void; onDone: (id: string, msg: string) => void }) {
+function NewSaleWizard({ channel, initialTag, open, onClose, onDone }: { channel: SaleChannel; initialTag: string; open: boolean; onClose: () => void; onDone: (id: string, msg: string) => void }) {
   const [step, setStep] = useState(0);
   // venda direta: clínica de origem e cupons que ficam no cadastro do cliente
   const isAdmin = channel === "admin";
@@ -77,10 +84,10 @@ function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChanne
   const toggleCoupon = (code: string) => setCouponCodes((cs) => cs.includes(code) ? cs.filter((x) => x !== code) : [...cs, code]);
   const activeCoupons = (couponList.data?.items ?? []).filter((c) => c.active && (!c.valid_until || new Date(c.valid_until) > new Date()));
   const pet = useForm<PetInput>(emptyPet);
-  const f = useForm({ tag_code: "", name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" });
+  const f = useForm({ tag_code: initialTag, name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const reset = () => { setCouponCodes([]); setStep(0); pet.setValues(emptyPet); pet.setErrors({}); f.setValues({ tag_code: "", name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" }); f.setErrors({}); setError(null); };
+  const reset = () => { setCouponCodes([]); setStep(0); pet.setValues(emptyPet); pet.setErrors({}); f.setValues({ tag_code: initialTag, name: "", email: "", phone: "", consent_declared: false, access: "INVITE", password: "" }); f.setErrors({}); setError(null); };
   const close = () => { reset(); onClose(); };
 
   // validação de cada etapa antes de avançar
@@ -140,7 +147,7 @@ function NewSaleWizard({ channel, open, onClose, onDone }: { channel: SaleChanne
 
   const v = f.values;
   return (
-    <Modal open={open} onClose={close} size="lg" title="Nova venda" description="Cadastre o animal, depois o dono, e escolha como ele vai acessar o painel."
+    <Modal open={open} onClose={close} size="lg" title="Nova venda" description={`${f.values.tag_code.trim() ? `Tag ${f.values.tag_code.trim()}. ` : ""}Cadastre o animal, depois o dono, e escolha como ele vai acessar o painel.`}
       footer={<>
         {step > 0 ? <Button variant="outline" icon={<ChevronLeft className="h-4 w-4" />} onClick={() => setStep((s) => s - 1)}>Voltar</Button> : <Button variant="outline" onClick={close}>Cancelar</Button>}
         {step < 2 ? <Button onClick={next}>Continuar<ChevronRight className="h-4 w-4" /></Button>
@@ -235,6 +242,8 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
   const confirm = useConfirm();
   const nav = useNavigate();
   const q = useFetch<Detail>(`${c.api}/customers/${id}`);
+  const [sp, setSp] = useSearchParams();
+  const tag = sp.get("tag") ?? "";
   const [newPet, setNewPet] = useState(false);
   const [activate, setActivate] = useState<{ id: string; name: string } | null>(null);
   const [resending, setResending] = useState(false);
@@ -243,6 +252,12 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
   const { customer, pets, subscriptions } = q.data;
   const accessed = customer.email_verified || customer.has_logged_in;
   const hasPet = pets.length > 0, hasTag = pets.some((p) => p.active_codes), subscribed = subscriptions.some((s) => s.status === "AUTHORIZED");
+  const done = (code: string) => {
+    setActivate(null);
+    if (tag) setSp({}, { replace: true });
+    toast.success(`Tag ${code} ativada`, "O tutor recebeu um e-mail de confirmação.");
+    q.reload();
+  };
   const resend = async () => {
     setResending(true);
     try { await api.post(`${c.api}/customers/${id}/invite`); toast.success("Convite reenviado", `Novo link enviado para ${customer.email}.`); }
@@ -267,6 +282,11 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
     <>
       <PageHeader eyebrow={channel === "admin" ? "Venda direta" : "Cliente"} title={customer.name} description={`${customer.email}${customer.phone ? ` · ${phoneBR(customer.phone)}` : ""}`}
         actions={<>{channel === "admin" && <Button variant="outline" icon={<Trash2 className="h-4 w-4" />} onClick={remove}>Excluir cliente</Button>}<Button icon={<Plus className="h-4 w-4" />} onClick={() => setNewPet(true)}>Cadastrar animal</Button></>} />
+      {tag && (
+        <Alert tone="info" className="mb-4" title={`Ativar a tag ${tag}`} action={<Button size="sm" variant="outline" onClick={() => setSp({}, { replace: true })}>Cancelar</Button>}>
+          {hasPet ? "Escolha o animal que vai usar a tag." : "Cadastre o animal que vai usar a tag."}
+        </Alert>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card padded={false} className="lg:col-span-2">
           <div className="p-5 pb-2 sm:p-6 sm:pb-2"><CardHeader className="mb-0" title="Animais" description={`Ative uma tag do ${c.stock} para cada animal.`} /></div>
@@ -281,7 +301,8 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
                     <span className="block font-medium text-fg">{p.name}</span>
                     <span className="text-[12.5px] text-fg-3">{label("species", p.species)}{p.breed ? ` · ${p.breed}` : ""}</span>
                   </span>
-                  {p.active_codes ? <Badge tone="success" icon={<ShieldCheck />}>Identificação ativa</Badge> : <Button size="sm" variant="secondary" icon={<Nfc className="h-3.5 w-3.5" />} onClick={() => setActivate({ id: p.id, name: p.name })}>Ativar tag</Button>}
+                  {p.active_codes && <Badge tone="success" icon={<ShieldCheck />}>Identificação ativa</Badge>}
+                  {(!p.active_codes || tag) && <Button size="sm" variant="secondary" icon={<Nfc className="h-3.5 w-3.5" />} onClick={() => setActivate({ id: p.id, name: p.name })}>{tag && p.active_codes ? "Adicionar tag" : "Ativar tag"}</Button>}
                 </li>
               ))}
             </ul>
@@ -315,20 +336,20 @@ export function SaleCustomerDetail({ channel }: { channel: SaleChannel }) {
       </div>
       <Modal open={newPet} onClose={() => setNewPet(false)} size="lg" title="Cadastrar animal" description={`Tutor: ${customer.name}`}>
         <PetWizardForm compact submitLabel="Cadastrar animal" onSubmit={async (body) => {
-          await api.post(`${c.api}/customers/${id}/pets`, body);
+          const r = await api.post<{ id: string }>(`${c.api}/customers/${id}/pets`, body);
           setNewPet(false);
+          if (tag) setActivate({ id: r.id, name: body.name }); // tag já lida: segue direto para a ativação
           toast.success("Animal cadastrado", `Agora ative uma tag do ${c.stock}.`);
           q.reload();
         }} />
       </Modal>
-      <ActivateForPet channel={channel} pet={activate} onClose={() => setActivate(null)}
-        onDone={(code) => { setActivate(null); toast.success(`Tag ${code} ativada`, "O tutor recebeu um e-mail de confirmação."); q.reload(); }} />
+      <ActivateForPet key={tag} initialTag={tag} channel={channel} pet={activate} onClose={() => setActivate(null)} onDone={done} />
     </>
   );
 }
 
-function ActivateForPet({ channel, pet, onClose, onDone }: { channel: SaleChannel; pet: { id: string; name: string } | null; onClose: () => void; onDone: (c: string) => void }) {
-  const f = useForm({ code: "" });
+function ActivateForPet({ channel, initialTag, pet, onClose, onDone }: { channel: SaleChannel; initialTag: string; pet: { id: string; name: string } | null; onClose: () => void; onDone: (c: string) => void }) {
+  const f = useForm({ code: initialTag });
   const submit = () => f.submit(async () => { const r = await api.post<{ display_code: string }>(`${CH[channel].api}/tags/activate`, { code: f.values.code, pet_id: pet!.id }); f.setValues({ code: "" }); onDone(r.display_code); });
   return (
     <Modal open={!!pet} onClose={onClose} title={`Ativar tag para ${pet?.name ?? ""}`} description={`Use uma tag do ${CH[channel].stock}. O código está impresso na tag (ex.: abcde-fghjk).`}

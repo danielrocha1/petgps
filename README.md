@@ -50,7 +50,7 @@ Abra http://localhost:5173. O `seed-demo` cria contas **fictícias** (senha `pet
 | clinica@demo.petgps.test | PARTNER_ADMIN (código `DEMO2026`) |
 | tutor@demo.petgps.test | CUSTOMER, com o pet "Thor" e uma tag ativa |
 
-O comando imprime a URL da tag ativa (`/p/xxxxx-xxxxx`) e o código + PIN de uma tag livre para testar a ativação.
+O comando imprime a URL da tag ativa (`/p/xxxxx-xxxxx`) e o código de uma tag livre para testar a ativação.
 
 ## Testes
 

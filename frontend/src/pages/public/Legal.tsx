@@ -51,7 +51,7 @@ export function Terms() {
       <h2>1. O serviço</h2>
       <p>A PETGPS é um serviço de identificação colaborativa. <b>Não é um rastreador GPS em tempo real</b>: a localização só existe quando alguém lê a tag e autoriza o compartilhamento. Não garantimos que o animal será encontrado.</p>
       <h2>2. Conta e tags</h2>
-      <p>Você é responsável pela veracidade dos dados e pela guarda do PIN de ativação. Bloqueie imediatamente uma tag extraviada pelo painel.</p>
+      <p>Você é responsável pela veracidade dos dados e pela guarda da tag. Bloqueie imediatamente uma tag extraviada pelo painel.</p>
       <h2>3. Planos, adesão e cobrança</h2>
       <ul>
         <li>A adesão é paga uma única vez, diretamente na entrega da tag, e cobre a tag física e a ativação.</li>

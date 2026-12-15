@@ -122,15 +122,54 @@ type registerReq struct {
 	Phone        *string `json:"phone"`
 	ReferralCode *string `json:"referral_code"`
 	AcceptTerms  bool    `json:"accept_terms"`
+	TagCode      string  `json:"tag_code"` // quem tem uma tag ainda não ativada se cadastra mesmo com o autocadastro fechado
+}
+
+// tagSignupMaxAccounts: contas criadas por dia com a mesma tag enquanto ela não é ativada (além do limite por IP).
+const tagSignupMaxAccounts = 3
+
+// checkTagSignup confere se a tag existe e está livre antes de criar a conta. O código (~50 bits, aleatório) só é
+// conhecido por quem leu a tag. A tag só é vinculada depois,
+// na ativação, quando o animal já existe. Devolve o id da tag e o parceiro que a vendeu, se houver.
+func (s *Server) checkTagSignup(c *fiber.Ctx, code string) (string, *string, error) {
+	ctx := c.UserContext()
+	invalid := &APIError{Status: 422, Code: "tag_unavailable", Message: "esta tag não está disponível para ativação; confira o código",
+		Fields: map[string]string{"tag_code": "código inválido ou tag já ativada"}}
+	norm := security.NormalizePublicCode(code)
+	if norm == "" {
+		return "", nil, invalid
+	}
+	var id, status string
+	var partnerID *string
+	err := s.DB.QueryRow(ctx, `SELECT id, status, partner_id FROM nfc_tags WHERE public_code=$1`, norm).Scan(&id, &status, &partnerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, invalid
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	if !activatable(status) {
+		return "", nil, invalid
+	}
+	var accounts int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE entity_type='tag' AND entity_id=$1
+		AND action='tag.signup' AND created_at > now()-interval '1 day'`, id).Scan(&accounts); err != nil {
+		return "", nil, err
+	}
+	if accounts >= tagSignupMaxAccounts {
+		return "", nil, apiErr(429, "tag_locked", "muitas tentativas com esta tag; tente mais tarde ou fale com a PETGPS")
+	}
+	return id, partnerID, nil
 }
 
 func (s *Server) register(c *fiber.Ctx) error {
-	if !s.Cfg.PublicSignup {
-		return apiErr(403, "signup_closed", "o cadastro é feito pela equipe PETGPS ou por uma clínica parceira no momento da compra")
-	}
 	var r registerReq
 	if err := bind(c, &r); err != nil {
 		return err
+	}
+	withTag := strings.TrimSpace(r.TagCode) != ""
+	if !s.Cfg.PublicSignup && !withTag {
+		return apiErr(403, "signup_closed", "para criar a conta é preciso ter uma tag PETGPS")
 	}
 	v := newV()
 	v.str("name", &r.Name, 2, 120)
@@ -160,6 +199,17 @@ func (s *Server) register(c *fiber.Ctx) error {
 			return &APIError{Status: 422, Code: "validation", Message: "código de indicação inválido", Fields: map[string]string{"referral_code": "código não encontrado"}}
 		}
 	}
+	var tagID string
+	if withTag {
+		id, tagPartner, err := s.checkTagSignup(c, r.TagCode)
+		if err != nil {
+			return err
+		}
+		tagID = id
+		if tagPartner != nil { // tag do estoque de um parceiro: a origem comercial é dele
+			partnerID = tagPartner
+		}
+	}
 	hash, err := security.HashPassword(r.Password)
 	if err != nil {
 		return err
@@ -167,6 +217,9 @@ func (s *Server) register(c *fiber.Ctx) error {
 	userID, err := s.createUser(ctx, r.Name, r.Email, hash, r.Phone, "CUSTOMER", partnerID, c)
 	if err != nil {
 		return err
+	}
+	if tagID != "" {
+		s.audit(c, nil, "tag.signup", "tag", tagID, map[string]any{"user_id": userID})
 	}
 	if referrerID != nil {
 		if _, err := s.DB.Exec(ctx, `UPDATE users SET referred_by_user_id=$2 WHERE id=$1`, userID, *referrerID); err != nil {

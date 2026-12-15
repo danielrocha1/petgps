@@ -21,6 +21,9 @@ export function RequireRole({ roles }: { roles: Me["role"][] }) {
   // servidor fora do ar não é "deslogado": mostra o erro e deixa tentar de novo, sem mandar para o login
   if (!me && error) return <div className="mx-auto max-w-6xl p-8"><ErrorState message={error} onRetry={refresh} /></div>;
   if (!me) return <Navigate to={`/entrar?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  // equipe que leu uma tag nova e fez login: volta à página da tag, que mostra o caminho da venda
+  const tag = loc.pathname === "/app/ativar" ? new URLSearchParams(loc.search).get("code") : null;
+  if (tag && me.role !== "CUSTOMER") return <Navigate to={`/p/${encodeURIComponent(tag)}`} replace />;
   if (!roles.includes(me.role)) return <Navigate to={homeFor(me)} replace />;
   return <Outlet />;
 }

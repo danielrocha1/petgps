@@ -25,7 +25,7 @@ func (s *Server) tagURL(code, source string) string {
 	return u
 }
 
-var errTagUnavailable = apiErr(422, "tag_unavailable", "código ou PIN inválido, ou tag indisponível para ativação")
+var errTagUnavailable = apiErr(422, "tag_unavailable", "código inválido ou tag indisponível para ativação")
 
 type tagRow struct {
 	ID, Code, Status, PinEnc string
@@ -104,7 +104,7 @@ func (s *Server) listMyTags(c *fiber.Ctx) error {
 }
 
 // checkTagForActivation informa ao tutor logado a situação de um código, SEM registrar leitura.
-// Estados: available (pode ativar com PIN), mine_active / mine_blocked (já é sua),
+// Estados: available (pode ativar), mine_active / mine_blocked (já é sua),
 // taken (ativa por outra pessoa), unavailable (inexistente, bloqueada ou desativada — resposta única
 // para não permitir enumeração).
 func (s *Server) checkTagForActivation(c *fiber.Ctx) error {
@@ -140,9 +140,46 @@ func (s *Server) checkTagForActivation(c *fiber.Ctx) error {
 	return c.JSON(out)
 }
 
+// staffCheckTag diz a quem vende (admin ou parceiro) se a tag lida pode ser ativada na venda, SEM registrar leitura.
+// Estados: available; partner_stock (só para o admin: está no estoque de um parceiro); not_in_stock (só para o
+// parceiro: não é do estoque dele, sem dizer de quem é); unavailable (inexistente, já ativa, bloqueada ou desativada).
+func (s *Server) staffCheckTag(partner bool) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		norm := security.NormalizePublicCode(c.Query("code"))
+		if norm == "" {
+			return c.JSON(fiber.Map{"state": "unavailable"})
+		}
+		out := fiber.Map{"display_code": security.FormatPublicCode(norm), "state": "unavailable"}
+		var status string
+		var partnerID, partnerName *string
+		err := s.DB.QueryRow(c.UserContext(), `SELECT t.status, t.partner_id, pa.name FROM nfc_tags t
+			LEFT JOIN partners pa ON pa.id=t.partner_id WHERE t.public_code=$1`, norm).Scan(&status, &partnerID, &partnerName)
+		if errors.Is(err, pgx.ErrNoRows) {
+			if partner {
+				out["state"] = "not_in_stock"
+			}
+			return c.JSON(out)
+		}
+		if err != nil {
+			return err
+		}
+		switch {
+		case partner && (partnerID == nil || *partnerID != pid(c)):
+			out["state"] = "not_in_stock"
+		case !activatable(status):
+			// mantém unavailable
+		case !partner && partnerID != nil:
+			out["state"], out["partner_name"] = "partner_stock", partnerName
+		default:
+			out["state"] = "available"
+		}
+		return c.JSON(out)
+	}
+}
+
 type activateReq struct {
 	Code  string `json:"code"`
-	PIN   string `json:"pin"`
+	PIN   string `json:"pin"` // ignorado: aceito só para versões antigas do site em cache
 	PetID string `json:"pet_id"`
 }
 
@@ -165,7 +202,7 @@ func (s *Server) activateMyTag(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if !activatable(t.Status) || !s.Signer.CheckPIN(t.PinEnc, strings.TrimSpace(r.PIN)) {
+	if !activatable(t.Status) {
 		tx.Rollback(ctx)
 		s.audit(c, nil, "tag.activation_failed", "tag", t.ID, map[string]any{"status": t.Status})
 		return errTagUnavailable
@@ -234,7 +271,7 @@ func (s *Server) replaceMyTag(c *fiber.Ctx) error {
 	}
 	var r struct {
 		Code string `json:"code"`
-		PIN  string `json:"pin"`
+		PIN  string `json:"pin"` // ignorado: aceito só para versões antigas do site em cache
 	}
 	if err := bind(c, &r); err != nil {
 		return err
@@ -258,7 +295,7 @@ func (s *Server) replaceMyTag(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if t.ID == oldID || !activatable(t.Status) || !s.Signer.CheckPIN(t.PinEnc, strings.TrimSpace(r.PIN)) {
+	if t.ID == oldID || !activatable(t.Status) {
 		return errTagUnavailable
 	}
 	if err := s.activateTag(ctx, tx, t, *petID, p.UserID, p.UserID, nil); err != nil {

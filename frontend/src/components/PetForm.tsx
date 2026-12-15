@@ -95,21 +95,22 @@ function ImportantFields({ f }: { f: F }) {
 
 // ---------------------------------------------------------------- Assistente de cadastro (tutor)
 
-export type WizardResult = { body: ReturnType<typeof petToApi>; photo: File | null; tag: { code: string; pin: string } | null };
+export type WizardResult = { body: ReturnType<typeof petToApi>; photo: File | null; tag: { code: string } | null };
 
 const STEPS = ["Dados", "Foto", "Características", "Informações importantes", "Tag PETGPS", "Revisão"] as const;
 
-export function PetWizard({ initialTag, onFinish, conclusion }: {
+export function PetWizard({ initialTag, initialPhone, onFinish, conclusion }: {
   initialTag?: string;
+  initialPhone?: string;
   /** Executa os envios. Deve lançar ApiError com `fields` para que o assistente volte à etapa certa. */
   onFinish: (r: WizardResult) => Promise<void>;
   conclusion: ReactNode | null;
 }) {
-  const f = useForm<PetInput>(emptyPet);
+  const f = useForm<PetInput>({ ...emptyPet, contact_phone: initialPhone ?? "" });
   const [step, setStep] = useState(0);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [tag, setTag] = useState({ code: initialTag ?? "", pin: "", enabled: true });
+  const [tag, setTag] = useState({ code: initialTag ?? "", enabled: true });
   const [localErr, setLocalErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -135,7 +136,6 @@ export function PetWizard({ initialTag, onFinish, conclusion }: {
     const e: Record<string, string> = {};
     if (s === 0 && !v.name.trim()) e.name = "Informe o nome do animal";
     if (s === 3 && (v.show_whatsapp || v.show_call) && v.contact_phone.replace(/\D/g, "").length < 10) e.contact_phone = "Informe DDD + número para os botões de contato";
-    if (s === 4 && tag.enabled && tag.code.trim() && !tag.pin.trim()) { setLocalErr("Informe o PIN que veio na embalagem da tag."); return false; }
     f.setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -143,7 +143,7 @@ export function PetWizard({ initialTag, onFinish, conclusion }: {
 
   const finish = () => f.submit(async () => {
     try {
-      await onFinish({ body: petToApi(f.values), photo, tag: tag.enabled && tag.code.trim() ? { code: tag.code.trim(), pin: tag.pin.trim() } : null });
+      await onFinish({ body: petToApi(f.values), photo, tag: tag.enabled && tag.code.trim() ? { code: tag.code.trim() } : null });
     } catch (e) {
       if (e instanceof ApiError && Object.keys(e.fields).length) {
         const keys = Object.keys(e.fields).map((k) => k.replace("profile.", ""));
@@ -186,7 +186,7 @@ export function PetWizard({ initialTag, onFinish, conclusion }: {
           "A foto aparece na página da tag. Prefira uma imagem nítida, de frente.",
           "Detalhes que ajudam a confirmar que é o seu animal.",
           "Contato e informações de saúde. Você decide o que fica público.",
-          "Use o código impresso na tag e o PIN do cartão da embalagem. Você também pode fazer isso depois.",
+          "Use o código que aparece ao ler o QR Code da tag. Você também pode fazer isso depois.",
           "Você pode voltar a qualquer etapa para corrigir.",
         ][step]}</p>
 
@@ -215,9 +215,8 @@ export function PetWizard({ initialTag, onFinish, conclusion }: {
           <div className="space-y-4">
             <Switch checked={tag.enabled} onChange={(x) => setTag((t) => ({ ...t, enabled: x }))} label="Vincular uma tag agora" description="Sem tag, o cadastro fica salvo e você ativa quando a tag chegar." />
             {tag.enabled && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Código da tag" placeholder="abcde-fghjk" autoComplete="off" autoCapitalize="none" className="font-mono tracking-wider" value={tag.code} onChange={(e) => setTag((t) => ({ ...t, code: e.target.value }))} hint="Impresso na tag, abaixo do QR Code" />
-                <Input label="PIN de ativação" inputMode="numeric" autoComplete="off" value={tag.pin} onChange={(e) => setTag((t) => ({ ...t, pin: e.target.value }))} hint="No cartão que veio na embalagem" />
+              <div>
+                <Input label="Código da tag" placeholder="abcde-fghjk" autoComplete="off" autoCapitalize="none" className="font-mono tracking-wider" value={tag.code} onChange={(e) => setTag((t) => ({ ...t, code: e.target.value }))} hint="Aparece ao ler o QR Code da tag com o celular" />
               </div>
             )}
           </div>

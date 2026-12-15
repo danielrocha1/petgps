@@ -42,7 +42,7 @@ export function TagsPage() {
         actions={<Link to={`/app/ativar${petFilter ? `?pet=${petFilter}` : ""}`}><Button icon={<Nfc className="h-4 w-4" />}>Ativar tag</Button></Link>} />
       {tags.error ? <ErrorState message={tags.error} onRetry={tags.reload} /> : !tags.data ? <LoadingState variant="cards" rows={2} /> : items.length === 0 ? (
         <EmptyState icon={<Nfc className="h-5 w-5" />} title="Nenhuma tag ativada" action={<Link to="/app/ativar"><Button variant="secondary">Ativar minha primeira tag</Button></Link>}>
-          Você vai precisar do código impresso na tag e do PIN que veio na embalagem.
+          Leia o QR Code da tag com o celular ou digite o código dela.
         </EmptyState>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
@@ -74,15 +74,14 @@ export function TagsPage() {
 }
 
 function ReplaceModal({ tag, onClose, onDone }: { tag: Tag | null; onClose: () => void; onDone: (code: string) => void }) {
-  const f = useForm({ code: "", pin: "" });
-  const submit = () => f.submit(async () => { const r = await api.post<{ display_code: string }>(`/customer/tags/${tag!.id}/replace`, f.values); f.setValues({ code: "", pin: "" }); onDone(r.display_code); });
+  const f = useForm({ code: "" });
+  const submit = () => f.submit(async () => { const r = await api.post<{ display_code: string }>(`/customer/tags/${tag!.id}/replace`, f.values); f.setValues({ code: "" }); onDone(r.display_code); });
   return (
     <Modal open={!!tag} onClose={onClose} title={`Substituir a tag ${tag?.display_code ?? ""}`} description="Use quando a tag foi perdida ou danificada. A antiga para de funcionar e a nova fica vinculada ao mesmo animal."
       footer={<><Button variant="outline" onClick={onClose}>Cancelar</Button><Button variant="secondary" loading={f.busy} onClick={submit}>Substituir tag</Button></>}>
-      <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="grid gap-4 sm:grid-cols-2">
-        {f.error && <Alert tone="danger" className="sm:col-span-2">{f.error}</Alert>}
+      <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
+        {f.error && <Alert tone="danger">{f.error}</Alert>}
         <Input label="Código da nova tag" required className="font-mono" {...f.bind("code")} />
-        <Input label="PIN da nova tag" inputMode="numeric" required {...f.bind("pin")} />
       </form>
     </Modal>
   );
@@ -99,7 +98,6 @@ export function ActivatePage() {
   const [check, setCheck] = useState<Check | null>(null);
   const [checking, setChecking] = useState(false);
   const [petId, setPetId] = useState(sp.get("pet") ?? "");
-  const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<{ code: string; pet: string } | null>(null);
@@ -117,10 +115,10 @@ export function ActivatePage() {
   const activate = async () => {
     setBusy(true); setErr(null);
     try {
-      const r = await api.post<{ display_code: string }>("/customer/tags/activate", { code, pin: pin.trim(), pet_id: petId });
+      const r = await api.post<{ display_code: string }>("/customer/tags/activate", { code, pet_id: petId });
       setDone({ code: r.display_code, pet: pets.data?.items.find((p) => p.id === petId)?.name ?? "" });
     } catch (e) {
-      setErr(e instanceof ApiError && e.code === "tag_unavailable" ? "O PIN não confere com esta tag. Confira o cartão da embalagem e tente novamente." : (e as Error).message);
+      setErr(e instanceof ApiError && e.code === "tag_unavailable" ? "Esta tag não está mais disponível para ativação." : (e as Error).message);
     } finally { setBusy(false); }
   };
 
@@ -136,7 +134,7 @@ export function ActivatePage() {
       {actions && <div className="mt-6 flex flex-wrap justify-center gap-2">{actions}</div>}
     </div>
   );
-  const again = <Button variant="outline" onClick={() => { setCheck(null); setCode(""); setPin(""); }}>Usar outro código</Button>;
+  const again = <Button variant="outline" onClick={() => { setCheck(null); setCode(""); }}>Usar outro código</Button>;
 
   let body: React.ReactNode;
   if (done) {
@@ -173,7 +171,7 @@ export function ActivatePage() {
       <div className="space-y-6 animate-rise">
         <div className="flex items-center gap-3 rounded-xl border border-success/25 bg-success-soft p-4"><CheckCircle2 className="h-5 w-5 shrink-0 text-success" /><p className="text-sm text-fg"><b className="font-mono">{check.display_code}</b> está disponível para ativação.</p></div>
         <fieldset>
-          <legend className="mb-2 type-h4 text-fg">1. Qual animal esta tag vai identificar?</legend>
+          <legend className="mb-2 type-h4 text-fg">Qual animal esta tag vai identificar?</legend>
           {!pets.data ? <LoadingState rows={2} /> : (
             <div className="grid gap-2 sm:grid-cols-2">
               {list.map((p) => (
@@ -190,14 +188,10 @@ export function ActivatePage() {
             </div>
           )}
         </fieldset>
-        <div>
-          <p className="mb-2 type-h4 text-fg">2. Confirme com o PIN</p>
-          {err && <Alert tone="danger" className="mb-3">{err}</Alert>}
-          <Input label="PIN de ativação" inputMode="numeric" autoComplete="off" hint="Está no cartão que veio na embalagem da tag." className="h-12 font-mono text-lg tracking-[0.3em]" value={pin} onChange={(e) => setPin(e.target.value)} />
-        </div>
+        {err && <Alert tone="danger">{err}</Alert>}
         <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-between">
           {again}
-          <Button variant="secondary" size="lg" icon={<KeyRound className="h-4 w-4" />} loading={busy} disabled={!petId || !pin.trim()} onClick={activate}>Ativar identificação</Button>
+          <Button variant="secondary" size="lg" icon={<KeyRound className="h-4 w-4" />} loading={busy} disabled={!petId} onClick={activate}>Ativar identificação</Button>
         </div>
       </div>
     );

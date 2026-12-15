@@ -194,7 +194,7 @@ func (s *Server) adminBatchQRCodes(c *fiber.Ctx) error {
 					"qrcodes-a4.pdf: para imprimir em casa. Folhas A4 com 48 etiquetas de 28,5 mm (6 x 8) e o código impresso embaixo de cada uma.\r\n"+
 					"Imprima em tamanho real (100%%, sem \"ajustar à página\").\r\n"+
 					"Cada PNG traz o QR Code do link da tag (com ?s=qr) e, embaixo, o código para digitar à mão e o número de série.\r\n"+
-					"O arquivo etiquetas.csv liga cada série ao código, às URLs de NFC e QR e ao PIN de ativação (confidencial: vai na embalagem).\r\n", label, len(tags))
+					"O arquivo etiquetas.csv liga cada série ao código, às URLs de NFC e QR e ao PIN (uso interno: não é pedido na ativação).\r\n", label, len(tags))
 			}
 		}
 	})
@@ -253,5 +253,5 @@ func (s *Server) writeHalfColorsZip(w io.Writer, label string, tags []labelRow) 
 	fmt.Fprintf(f, "Lote: %s\r\nTags disponíveis: %d (%d rosa, %d azul)\r\n\r\n"+
 		"qrcodes-a3-rosa.pdf (fêmeas) e qrcodes-a3-azul.pdf (machos): arquivos para a gráfica. Folhas A3 (297 x 420 mm) com até 54 etiquetas redondas (6 x 9) de 42 mm, com 2 mm entre elas. Cortar na borda de fora do aro.\r\n"+
 		"Imprima em tamanho real (100%%, sem \"ajustar à página\").\r\n"+
-		"O arquivo etiquetas.csv diz a cor de cada tag e traz o PIN de ativação (confidencial: não mande para a gráfica).\r\n", label, len(tags), mid, len(tags)-mid)
+		"O arquivo etiquetas.csv diz a cor de cada tag e traz o PIN (uso interno: não é pedido na ativação).\r\n", label, len(tags), mid, len(tags)-mid)
 }

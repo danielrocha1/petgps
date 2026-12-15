@@ -119,7 +119,7 @@ export function AdminTags() {
         </>} />
 
       <Card padded={false} className="mb-6">
-        <div className="p-5 pb-3 sm:p-6 sm:pb-3"><CardHeader className="mb-0" title="Lotes" description="QR Codes: ZIP com uma imagem por tag (QR do link + código embaixo) para a gráfica. Etiquetas: CSV com série, código, URLs de NFC e QR e o PIN de ativação." /></div>
+        <div className="p-5 pb-3 sm:p-6 sm:pb-3"><CardHeader className="mb-0" title="Lotes" description="QR Codes: ZIP com uma imagem por tag (QR do link + código embaixo) para a gráfica. Etiquetas: CSV com série, código, URLs de NFC e QR e o PIN (uso interno)." /></div>
         {!batches.data ? <div className="p-6"><LoadingState rows={2} /></div> : batches.data.items.length === 0 ? (
           <EmptyState compact icon={<Boxes className="h-5 w-5" />} title="Nenhum lote criado" action={<Button size="sm" onClick={() => setModal("batch")}>Gerar primeiro lote</Button>} />
         ) : (
@@ -196,7 +196,7 @@ function BatchModal({ open, partners, onClose, onDone }: { open: boolean; partne
     onDone(r.created);
   }); };
   return (
-    <Modal open={open} onClose={onClose} title="Gerar lote de tags" description="Cada tag recebe um código aleatório de 10 caracteres (~50 bits) e um PIN de ativação. Ao gerar, o ZIP com os QR Codes do lote é baixado na hora."
+    <Modal open={open} onClose={onClose} title="Gerar lote de tags" description="Cada tag recebe um código aleatório de 10 caracteres (~50 bits). Ao gerar, o ZIP com os QR Codes do lote é baixado na hora."
       footer={<><Button variant="outline" onClick={onClose}>Cancelar</Button><Button loading={f.busy} onClick={() => submit()}>Gerar tags</Button></>}>
       <form onSubmit={submit} className="space-y-4">
         {f.error && <Alert tone="danger">{f.error}</Alert>}

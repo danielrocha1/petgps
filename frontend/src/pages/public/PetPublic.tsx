@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Heart, Loader2, LocateFixed, Lock, MessageCircle, Phone, PawPrint, RefreshCw, ShieldCheck, WifiOff } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
+import { can, homeFor, useAuth, type Me } from "../../lib/auth";
+import { salesWhatsAppUrl } from "../../lib/contact";
 import { g, label } from "../../lib/format";
 import { Button, Logo, cx } from "../../ds";
 
@@ -283,14 +285,78 @@ function Unavailable() {
   return <Shell><Message icon={<PawPrint className="h-7 w-7" />} title="Identificação indisponível">Esta identificação não está ativa no momento. Se você encontrou um animal, uma clínica veterinária próxima pode ajudar a localizar a família.</Message></Shell>;
 }
 
+const tagPrimary = "flex h-14 w-full items-center justify-center rounded-2xl bg-navy text-[16px] font-semibold text-white shadow-md";
+const tagSecondary = "flex h-12 w-full items-center justify-center rounded-2xl bg-white text-[15px] font-semibold text-navy ring-1 ring-black/10";
+
+/** Admin ou parceiro logado leu uma tag nova: leva direto à venda, com o código já preenchido. */
+function StaffNotActivated({ code, me }: { code: string; me: Me }) {
+  const admin = me.role === "SUPER_ADMIN" || me.role === "ADMIN";
+  const allowed = admin ? can(me, "admin.users") && can(me, "admin.tags") : can(me, "partner.customers") && can(me, "partner.tags");
+  const sale = admin ? "/admin/vendas" : "/parceiro/clientes";
+  const q = `tag=${encodeURIComponent(code)}`;
+  const [tag, setTag] = useState<{ state: "available" | "partner_stock" | "not_in_stock" | "unavailable"; partner_name?: string | null } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const check = () => {
+    setErr(null);
+    api.get<NonNullable<typeof tag>>(`${admin ? "/admin" : "/partner"}/tags/check?code=${encodeURIComponent(code)}`).then(setTag).catch((e: ApiError) => setErr(e.message));
+  };
+  useEffect(() => { if (allowed) check(); }, [code, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const name = <span className="whitespace-nowrap font-mono">{code}</span>;
+  const panel = <Link to={homeFor(me)} className={tagSecondary}>Ir para o painel</Link>;
+  const icon = <ShieldCheck className="h-7 w-7 text-coral" />;
+
+  if (!allowed) return <Message icon={<Lock className="h-7 w-7" />} title="Tag nova" action={panel}>Seu acesso não permite ativar tags. Peça a quem administra a conta.</Message>;
+  if (err) return <Message icon={<WifiOff className="h-7 w-7" />} title="Não foi possível conferir a tag" action={<button onClick={check} className={tagPrimary}>Tentar novamente</button>}>{err}</Message>;
+  if (!tag) return <Message icon={icon} title="Conferindo a tag…" action={<div className="h-14 animate-shimmer rounded-2xl bg-n-150" role="status" aria-label="Carregando" />}>{name}</Message>;
+  if (tag.state === "partner_stock") return (
+    <Message icon={<AlertTriangle className="h-7 w-7" />} title="Tag do estoque de um parceiro" action={<div className="space-y-3"><Link to={`/admin/tags?q=${encodeURIComponent(code)}`} className={tagPrimary}>Ver no estoque</Link>{panel}</div>}>
+      A tag {name} está com <b>{tag.partner_name ?? "um parceiro"}</b>. Quem ativa é o parceiro. Para vender direto, devolva a tag ao estoque central.
+    </Message>
+  );
+  if (tag.state === "not_in_stock") return (
+    <Message icon={<AlertTriangle className="h-7 w-7" />} title="Tag fora do seu estoque"
+      action={<div className="space-y-3"><a href={salesWhatsAppUrl(`Olá! Sou parceiro (${me.partner_name ?? me.name}) e a tag ${code} não aparece no meu estoque.`)} target="_blank" rel="noopener noreferrer" className={tagPrimary}>Falar com a PETGPS</a><Link to="/parceiro/tags" className={tagSecondary}>Ver meu estoque</Link></div>}>
+      A tag {name} não está no estoque da sua unidade, por isso não pode ser ativada por aqui.
+    </Message>
+  );
+  if (tag.state === "unavailable") return <Message icon={<Lock className="h-7 w-7" />} title="Tag indisponível" action={panel}>A tag {name} não está mais disponível para ativação.</Message>;
+  return (
+    <Message icon={icon} title="Tag pronta para vender"
+      action={<div className="space-y-3"><Link to={`${sale}?novo=1&${q}`} className={tagPrimary}>Ativar para cliente novo</Link><Link to={`${sale}?${q}`} className={tagSecondary}>Cliente já cadastrado</Link></div>}>
+      A tag {name} está no {admin ? "estoque central" : "estoque da sua unidade"}. O código já vai preenchido.
+    </Message>
+  );
+}
+
 function NotActivated({ code }: { code: string }) {
+  const { me, loading } = useAuth();
+  const activate = `/app/ativar?code=${encodeURIComponent(code)}`;
+  if (me && me.role !== "CUSTOMER") return <Shell><StaffNotActivated code={code} me={me} /></Shell>;
+  const actions = loading ? <div className="h-14 animate-shimmer rounded-2xl bg-n-150" role="status" aria-label="Carregando" />
+    : me ? <Link to={activate} className={tagPrimary}>Ativar esta tag</Link>
+    : (
+      <div className="space-y-3">
+        <Link to={`/cadastro?tag=${encodeURIComponent(code)}`} className={tagPrimary}>Criar conta e ativar</Link>
+        <Link to={`/entrar?next=${encodeURIComponent(activate)}`} className={tagSecondary}>Já tenho conta</Link>
+      </div>
+    );
   return (
     <Shell>
-      <Message icon={<ShieldCheck className="h-7 w-7 text-coral" />} title="Tag nova, pronta para ativar"
-        action={<Link to={`/app/ativar?code=${encodeURIComponent(code)}`} className="flex h-14 w-full items-center justify-center rounded-2xl bg-navy text-[16px] font-semibold text-white shadow-md">Ativar minha tag</Link>}>
-        Esta tag PETGPS (<span className="font-mono">{code}</span>) ainda não está vinculada a um animal. Se ela é sua, ative agora — você vai precisar do PIN que veio na embalagem.
+      <Message icon={<ShieldCheck className="h-7 w-7 text-coral" />} title="Tag nova, pronta para ativar" action={actions}>
+        A tag <span className="whitespace-nowrap font-mono">{code}</span> ainda não está vinculada a um animal.{" "}
+        Se ela é sua, ative agora: leva poucos minutos.
       </Message>
-      <p className="px-6 pb-10 text-center text-[13px] text-n-600">Encontrou um animal com esta tag? Ela ainda não tem um responsável cadastrado.</p>
+      {!loading && !me && (
+        <ol className="mx-6 mb-6 space-y-3 rounded-2xl bg-white p-5 text-[14.5px] text-navy ring-1 ring-black/5">
+          {["Crie sua conta", "Cadastre seu animal", "Pronto: a tag passa a identificar seu pet"].map((t, i) => (
+            <li key={t} className="flex items-center gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cream text-[13px] font-bold">{i + 1}</span>{t}</li>
+          ))}
+        </ol>
+      )}
+      <div className="space-y-2 px-6 pb-10 text-center text-[13px] text-n-600">
+        <p>Precisa de ajuda? <a href={salesWhatsAppUrl(`Olá! Tenho a tag PETGPS ${code} e preciso de ajuda para ativar.`)} target="_blank" rel="noopener noreferrer" className="font-semibold text-navy underline underline-offset-2">Fale com a PETGPS</a></p>
+        <p>Encontrou um animal com esta tag? Ela ainda não tem um responsável cadastrado.</p>
+      </div>
     </Shell>
   );
 }
